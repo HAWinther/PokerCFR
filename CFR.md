@@ -79,3 +79,54 @@ solver.save("razz3.cfr");
 int node = game.upcard_node(1, 12);                // my upcard 2 (rank 1) vs K (rank 12)
 auto p = solver.average_strategy(node, game.hand_index(0, 2));   // with A3 down
 ```
+
+# Monte Carlo CFR (`MCCFR.h`)
+
+For games too big for the exact solver. Each iteration samples a deal (all cards up front), explores every
+action of one player and samples the opponent's actions from its current strategy (*external sampling*).
+A game implements a small state interface (deal, actions, apply, utility) plus `infoset(state)`, a number
+for the current player's information set. Card abstraction lives in that function: states that should share
+a strategy get the same number. The tables are shared lock-free between threads.
+
+Quality is measured with **best responses**: a second solver is trained against the frozen strategy
+(`iterate_best_response`), and its gain is a *lower bound* on the exploitability, because the best response
+is restricted to the same abstraction. `Solver::evaluate` gives expected values over sampled deals (exact
+over the actions); evaluating everything on the same deals makes the differences precise.
+
+Validated on Kuhn and Leduc poker in state form (`MCCFRToyGames.h`): the average strategy converges to the
+known values (Leduc: -0.0873, -0.0869, -0.0863 after 0.1, 1 and 5 million iterations; equilibrium -0.0856)
+and the best-response gain goes to 0.
+
+## Razz with 3rd and 4th street betting (`RazzMCCFR.h`, `cfr_razz34`)
+
+Real betting on third and fourth street; fifth to seventh street are dealt without betting and the actual
+7-card lows decide the showdown.
+
+- Rules: the highest upcard brings in (equal ranks: spades > hearts > diamonds > clubs); on 4th street the
+  better (lower) showing hand acts first (unpaired before paired; on equal boards the player who did not
+  bring in). Bets of one small bet on both streets, cap 4.
+- **Third street information sets are exact** (own down ranks, both upcards, who brought in, the betting).
+- **Fourth street is abstracted**: own 4 cards as one of 20 buckets of equity against the opponent's two
+  upcards (table `data/razz4_equity.bin`); each board as its highest card and whether it is paired; the
+  third-street line; who acts first; the fourth-street betting. 5.2 million information sets, 124 MB.
+
+**How good is it?** On a 2-core machine about 400,000 iterations per second:
+
+| Iterations | Time (2 cores) | Best-response gain (40M-iteration BR) | Head-to-head |
+|---|---|---|---|
+| 20 million | 2.5 min | >= 0.016 small bets/hand | |
+| 200 million | 21 min | none found (-0.001) | beats the 20M strategy by 0.014 small bets/hand |
+
+The self-play value stays at 0 (the game is symmetric). A best response trained by sampling is a weak
+opponent for a strategy with 5 million information sets, so "none found" means "small", not "zero".
+
+```sh
+cfr_razz34 solve --iterations 200000000 --out razz34.mccfr     # ~20 min on 2 cores; saves as it goes
+cfr_razz34 evaluate --strategy razz34.mccfr                     # self-play value and best-response gains
+cfr_razz34 query --strategy razz34.mccfr --down A3 --up 2 --opp-up K
+cfr_razz34 query --strategy razz34.mccfr --down A3 --up 2 --opp-up K --third "i C c" --fourth-card 5 --opp-fourth-card Q
+cfr_razz34 play --strategy razz34.mccfr --hands 20
+```
+
+Actions in `--third`: `i` bring-in, `C` complete, `c` call, `r` raise (and `k` check, `b` bet, `f` fold).
+Stakes: `--ante`, `--bring-in-amount`, `--small-bet`, `--cap`; abstraction: `--buckets`.
