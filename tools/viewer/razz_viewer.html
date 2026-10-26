@@ -1,0 +1,336 @@
+<meta charset="utf-8">
+<title>Razz Strategy Grid</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a control column (spot picker = upcard matrix, decision path) beside the 91-hand down-card grid; stacks on phones */
+:root {
+  --bg: #f3f4f7; --surface: #ffffff; --fg: #1a1e27; --muted: #677083; --line: #dadee6; --soft: #e9ecf1;
+  --accent: #2c5cc5;
+  --aggr: #d0533a; --pass: #3b9566; --fold: #4f7fcf; --none: #c9ced8;
+  --on-color: #ffffff;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11141a; --surface: #191d25; --fg: #e5e8ee; --muted: #8e97a8; --line: #2b313d; --soft: #222833;
+  --accent: #7ea2ff;
+  --aggr: #d9604a; --pass: #3f9f6e; --fold: #5583d3; --none: #3a414e; --on-color: #ffffff; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11141a; --surface: #191d25; --fg: #e5e8ee; --muted: #8e97a8; --line: #2b313d; --soft: #222833;
+  --accent: #7ea2ff;
+  --aggr: #d9604a; --pass: #3f9f6e; --fold: #5583d3; --none: #3a414e; --on-color: #ffffff; color-scheme: dark }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 24px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: 28px; letter-spacing: -0.01em; margin: 0; line-height: 1.1; text-wrap: balance; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 70ch; }
+.meta { font-family: var(--font-mono); font-size: 12px; color: var(--muted); text-align: right; }
+.filebtn { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font: 500 12px var(--font-body); color: var(--accent); cursor: pointer; }
+.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.label { font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Upcard matrix */
+.umat { display: grid; grid-template-columns: 18px repeat(13, minmax(0, 1fr)); gap: 2px; }
+.umat .ax { font: 500 10px var(--font-mono); color: var(--muted); display: grid; place-items: center; }
+.ucell { aspect-ratio: 1; border-radius: 3px; border: 0; padding: 0; cursor: pointer; background: var(--soft); position: relative; max-width: 100%; }
+.ucell.na { cursor: default; background: repeating-linear-gradient(45deg, var(--soft) 0 3px, transparent 3px 6px); }
+.ucell.sel { outline: 2px solid var(--fg); outline-offset: 1px; z-index: 1; }
+.ucell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 2; }
+.axis-note { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+
+.spot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.card { font: 600 18px var(--font-mono); width: 34px; height: 46px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface);
+  display: grid; place-items: center; box-shadow: 0 1px 0 var(--line); }
+.card.down { background: repeating-linear-gradient(135deg, var(--soft) 0 4px, var(--surface) 4px 8px); color: var(--muted); font-size: 13px; }
+.vs { font: 600 12px var(--font-body); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { font: 500 13px var(--font-body); border: 0; background: transparent; color: var(--fg); padding: 6px 10px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Decision path */
+.nodes { display: grid; gap: 6px; }
+.node { text-align: left; border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 8px; padding: 8px 10px; cursor: pointer;
+  display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font: 13px var(--font-body); }
+.node[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--soft); white-space: nowrap; }
+.step.me { font-weight: 600; }
+.arrow { color: var(--muted); font-size: 11px; }
+.tag-aggr { box-shadow: inset 3px 0 0 var(--aggr); } .tag-pass { box-shadow: inset 3px 0 0 var(--pass); } .tag-fold { box-shadow: inset 3px 0 0 var(--fold); }
+
+/* Summary bar and legend */
+.summary { display: grid; gap: 8px; }
+.bar { height: 14px; border-radius: 4px; overflow: hidden; display: flex; background: var(--none); }
+.bar span { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.legend b { font-weight: 600; }
+
+/* Hand grid */
+.gridhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
+.gridhead h2 { font-family: var(--font-display); font-size: 19px; font-weight: 600; margin: 0; }
+.hgrid-wrap { overflow-x: auto; }
+.hgrid { display: grid; grid-template-columns: 16px repeat(13, minmax(20px, 1fr)); gap: 2px; min-width: 0; }
+.hgrid .ax { font: 500 11px var(--font-mono); color: var(--muted); display: grid; place-items: center; }
+.hc { aspect-ratio: 1; border: 0; padding: 0; border-radius: 3px; cursor: pointer; position: relative; overflow: hidden; background: var(--none);
+  font: 600 clamp(8px, 1.15vw, 13px) var(--font-mono); color: var(--on-color); text-shadow: 0 1px 2px rgba(0,0,0,0.45); display: grid; place-items: center; max-width: 100%; }
+.hc.blank { background: transparent; cursor: default; }
+.hc.unreached { opacity: 0.22; }
+.hc.never { background: repeating-linear-gradient(45deg, var(--none) 0 3px, transparent 3px 6px); color: var(--muted); text-shadow: none; }
+.hc.sel { outline: 2px solid var(--fg); outline-offset: 1px; z-index: 1; opacity: 1; }
+.hc:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 2; }
+.hc .lbl { position: relative; }
+.hc .r { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0,0,0,0.35); }
+.hc .r > span { display: block; height: 100%; background: var(--on-color); opacity: 0.85; }
+.note { font-size: 12px; color: var(--muted); }
+
+.detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; align-items: center; }
+.detail .hand { display: flex; gap: 4px; align-items: center; }
+.dl { display: grid; gap: 6px; min-width: 0; }
+.dline { display: grid; grid-template-columns: 76px minmax(0, 1fr) 46px; gap: 8px; align-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.dline .track { height: 10px; background: var(--soft); border-radius: 3px; overflow: hidden; }
+.dline .track span { display: block; height: 100%; }
+.dline .pct { text-align: right; font-family: var(--font-mono); font-size: 12px; }
+.empty { padding: 40px 16px; text-align: center; color: var(--muted); display: grid; gap: 10px; justify-items: center; }
+@media (prefers-reduced-motion: no-preference) { .hc, .ucell { transition: opacity 120ms ease; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Razz third-street strategy</h1>
+      <p class="sub">Heads-up limit razz, solved with Monte Carlo CFR. Pick the two upcards on the left, then a decision point; the grid shows what every pair of down cards does there.</p>
+    </div>
+    <div class="meta"><div id="meta">No strategy loaded</div>
+      <label class="filebtn" for="file">Open another exported strategy (.json)<input type="file" id="file" accept=".json,application/json"></label>
+    </div>
+  </header>
+
+  <div id="app" class="main" hidden>
+    <aside class="panel">
+      <div class="label">Spot: your upcard (rows) vs the opponent's (columns)</div>
+      <div class="umat" id="umat" role="grid" aria-label="Upcard matrix"></div>
+      <div class="axis-note"><span>Below the diagonal you bring in; above it the opponent does.</span></div>
+      <div class="spot" id="spot"></div>
+      <div id="bringin" class="row" hidden>
+        <span class="note">Equal upcards, the suit decides who brings in:</span>
+        <div class="seg" role="group" aria-label="Who brings in">
+          <button type="button" id="bi-me">You</button><button type="button" id="bi-opp">Opponent</button>
+        </div>
+      </div>
+      <div class="label">Your decision</div>
+      <div class="nodes" id="nodes"></div>
+    </aside>
+
+    <section class="panel">
+      <div class="gridhead">
+        <h2 id="gtitle">Down cards</h2>
+        <div class="note" id="gnote"></div>
+      </div>
+      <div class="summary">
+        <div class="bar" id="sumbar"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="hgrid-wrap"><div class="hgrid" id="hgrid" role="grid" aria-label="Down-card grid"></div></div>
+      <div class="note">Each cell is a pair of down cards (rows and columns are the two ranks). Colours split the cell by action frequency.
+        Faded cells are hands that rarely get here with this strategy; the white line at the bottom shows how often they do. Hatched: never reached in training.</div>
+      <div class="detail" id="detail"></div>
+    </section>
+  </div>
+
+  <div id="empty" class="panel empty">
+    <strong>Load a strategy to see the grid</strong>
+    <span>Export one with <code>cfr_razz_full export --strategy razz.mccfr</code> and open the .json file above.</span>
+  </div>
+</div>
+
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+(() => {
+  const ACT = {
+    i: { name: "Bring in", kind: "pass" }, C: { name: "Complete", kind: "aggr" }, c: { name: "Call", kind: "pass" },
+    k: { name: "Check", kind: "pass" }, b: { name: "Bet", kind: "aggr" }, r: { name: "Raise", kind: "aggr" }, f: { name: "Fold", kind: "fold" },
+  };
+  const VERB = { i: "brings in", C: "completes", c: "calls", k: "checks", b: "bets", r: "raises", f: "folds" };
+  const KIND_ORDER = { aggr: 0, pass: 1, fold: 2 };
+  const color = k => `var(--${k})`;
+
+  let D = null, R = "A23456789TJQK";
+  const pairs = [], pairIndex = [];
+  for (let a = 0; a < 13; a++) { pairIndex.push([]); }
+  for (let a = 0, k = 0; a < 13; a++) for (let b = a; b < 13; b++, k++) { pairs.push([a, b]); pairIndex[a][b] = pairIndex[b][a] = k; }
+
+  const S = { u: 1, o: 12, biEqual: 1, seq: null, hand: null };   // biEqual: 0 = you bring in, 1 = the opponent does
+  const $ = id => document.getElementById(id);
+
+  function bringIn(u, o) { return u !== o ? (u > o ? 0 : 1) : S.biEqual; }
+  function spot(u, o) { return D.spots[`${u},${o},${bringIn(u, o)}`] || {}; }
+  // Deal weight of down cards (a, b) given the two upcards (card removal)
+  function weight(a, b, u, o) {
+    const avail = r => 4 - (r === u) - (r === o);
+    if (a === b) { const n = avail(a); return n * (n - 1) / 2; }
+    return avail(a) * avail(b);
+  }
+  // node index -> my decision?  actor 0 = the player who brings in
+  function myNodes(u, o) {
+    const bi = bringIn(u, o), sp = spot(u, o);
+    return D.nodes.map((n, i) => ({ ...n, i })).filter(n => (n.actor === 0) === (bi === 0) && sp[n.i]);
+  }
+  function nodeBySeq(seq) { return D.nodes.findIndex(n => n.seq === seq); }
+  function ordered(actions) { return [...actions].map((c, k) => ({ c, k })).sort((x, y) => KIND_ORDER[ACT[x.c].kind] - KIND_ORDER[ACT[y.c].kind]); }
+  function gradient(actions, probs) {
+    let at = 0; const stops = [];
+    for (const { c, k } of ordered(actions)) { const p = probs[k] * 100; if (p <= 0) continue; stops.push(`${color(ACT[c].kind)} ${at}% ${at + p}%`); at += p; }
+    return stops.length ? `linear-gradient(to right, ${stops.join(",")})` : "var(--none)";
+  }
+  // Frequencies of a node over all hands of a spot, weighted by deals x how often the hand gets there
+  function aggregate(u, o, ni) {
+    const d = spot(u, o)[ni]; if (!d) return null;
+    const na = D.nodes[ni].actions.length, f = new Array(na).fill(0);
+    let tot = 0, all = 0;
+    pairs.forEach(([a, b], h) => {
+      const w = weight(a, b, u, o); all += w;
+      const r = Math.max(0, d.r[h]) / 1000; if (r <= 0) return;
+      tot += w * r; for (let k = 0; k < na; k++) f[k] += w * r * d.p[h * na + k] / 1000;
+    });
+    return { f: f.map(x => tot > 0 ? x / tot : 0), reach: all > 0 ? tot / all : 0 };
+  }
+
+  function pathSteps(seq, bi) {
+    // actor of the k-th action: k even = the player who brings in
+    return [...seq].map((c, k) => ({ c, me: (k % 2 === 0) === (bi === 0) }));
+  }
+
+  function renderUmat() {
+    const el = $("umat"); el.innerHTML = "";
+    const ni = nodeBySeq(S.seq);
+    el.append(Object.assign(document.createElement("div"), { className: "ax" }));
+    for (let o = 0; o < 13; o++) el.append(Object.assign(document.createElement("div"), { className: "ax", textContent: R[o] }));
+    for (let u = 0; u < 13; u++) {
+      el.append(Object.assign(document.createElement("div"), { className: "ax", textContent: R[u] }));
+      for (let o = 0; o < 13; o++) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "ucell";
+        const agg = ni >= 0 ? aggregate(u, o, ni) : null;
+        if (agg) b.style.background = gradient(D.nodes[ni].actions, agg.f); else b.classList.add("na");
+        if (u === S.u && o === S.o) b.classList.add("sel");
+        b.setAttribute("aria-label", `Your ${R[u]} against ${R[o]}`);
+        b.title = `You ${R[u]} vs ${R[o]}` + (agg ? "" : " (this decision does not occur here)");
+        b.onclick = () => { S.u = u; S.o = o; fixNode(); render(); };
+        el.append(b);
+      }
+    }
+  }
+
+  function fixNode() {
+    const ns = myNodes(S.u, S.o);
+    if (!ns.some(n => n.seq === S.seq)) S.seq = ns.length ? ns[0].seq : null;
+  }
+
+  function renderSpot() {
+    const bi = bringIn(S.u, S.o);
+    $("spot").innerHTML = `<div class="card down">??</div><div class="card down">??</div><div class="card">${R[S.u]}</div>
+      <span class="vs">vs</span><div class="card">${R[S.o]}</div>
+      <span class="note">${bi === 0 ? "You bring in" : "The opponent brings in"}</span>`;
+    $("bringin").hidden = S.u !== S.o;
+    $("bi-me").setAttribute("aria-pressed", String(S.biEqual === 0));
+    $("bi-opp").setAttribute("aria-pressed", String(S.biEqual === 1));
+    const el = $("nodes"); el.innerHTML = "";
+    for (const n of myNodes(S.u, S.o)) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "node";
+      b.setAttribute("aria-pressed", String(n.seq === S.seq));
+      const steps = pathSteps(n.seq, bi).map(s => `<span class="step ${s.me ? "me" : ""} tag-${ACT[s.c].kind}">${s.me ? "You" : "Opp"} ${VERB[s.c]}</span>`);
+      steps.push(`<span class="step me">You: ${[...n.actions].map(c => ACT[c].name.toLowerCase()).join(" / ")}?</span>`);
+      b.innerHTML = steps.join('<span class="arrow">&rarr;</span>');
+      b.onclick = () => { S.seq = n.seq; render(); };
+      el.append(b);
+    }
+  }
+
+  function renderGrid() {
+    const ni = nodeBySeq(S.seq), d = ni >= 0 ? spot(S.u, S.o)[ni] : null, el = $("hgrid");
+    el.innerHTML = "";
+    const node = ni >= 0 ? D.nodes[ni] : null, na = node ? node.actions.length : 0;
+    const agg = node ? aggregate(S.u, S.o, ni) : null;
+    $("gtitle").textContent = `Down cards with ${R[S.u]} up vs ${R[S.o]}`;
+    $("gnote").textContent = agg ? `${(agg.reach * 100).toFixed(0)}% of your hands reach this decision` : "";
+    // Summary bar + legend
+    const bar = $("sumbar"), leg = $("legend"); bar.innerHTML = ""; leg.innerHTML = "";
+    if (agg) for (const { c, k } of ordered(node.actions)) {
+      const s = document.createElement("span"); s.style.width = `${agg.f[k] * 100}%`; s.style.background = color(ACT[c].kind); bar.append(s);
+      leg.insertAdjacentHTML("beforeend", `<span><i style="background:${color(ACT[c].kind)}"></i>${ACT[c].name} <b>${(agg.f[k] * 100).toFixed(1)}%</b></span>`);
+    }
+    el.append(Object.assign(document.createElement("div"), { className: "ax" }));
+    for (let b = 0; b < 13; b++) el.append(Object.assign(document.createElement("div"), { className: "ax", textContent: R[b] }));
+    for (let a = 0; a < 13; a++) {
+      el.append(Object.assign(document.createElement("div"), { className: "ax", textContent: R[a] }));
+      for (let b = 0; b < 13; b++) {
+        const c = document.createElement("button"); c.type = "button"; c.className = "hc";
+        if (b < a || !d) { c.classList.add("blank"); c.tabIndex = -1; c.disabled = true; el.append(c); continue; }
+        const h = pairIndex[a][b], r = d.r[h];
+        const probs = []; for (let k = 0; k < na; k++) probs.push(d.p[h * na + k] / 1000);
+        c.innerHTML = `<span class="lbl">${R[a]}${R[b]}</span>`;
+        if (r < 0) c.classList.add("never");
+        else {
+          c.style.background = gradient(node.actions, probs);
+          if (r < 10) c.classList.add("unreached");
+          c.insertAdjacentHTML("beforeend", `<span class="r"><span style="width:${r / 10}%"></span></span>`);
+        }
+        if (S.hand === h) c.classList.add("sel");
+        c.setAttribute("aria-label", `(${R[a]}${R[b]}) ${R[S.u]}: ` + [...node.actions].map((x, k) => `${ACT[x].name} ${Math.round(probs[k] * 100)}%`).join(", "));
+        const pick = () => { S.hand = h; renderDetail(); el.querySelectorAll(".hc.sel").forEach(x => x.classList.remove("sel")); c.classList.add("sel"); };
+        c.onclick = pick; c.onmouseenter = () => { if (matchMedia("(hover: hover)").matches) { S.hand = h; renderDetail(); } };
+        el.append(c);
+      }
+    }
+    renderDetail();
+  }
+
+  function renderDetail() {
+    const el = $("detail"), ni = nodeBySeq(S.seq), d = ni >= 0 ? spot(S.u, S.o)[ni] : null;
+    if (!d || S.hand == null) { el.innerHTML = `<span class="note">Tap or hover a cell to see a hand's numbers.</span>`; return; }
+    const node = D.nodes[ni], na = node.actions.length, [a, b] = pairs[S.hand], r = d.r[S.hand];
+    const lines = ordered(node.actions).map(({ c, k }) => {
+      const p = d.p[S.hand * na + k] / 10;
+      return `<div class="dline"><span>${ACT[c].name}</span><span class="track"><span style="width:${p}%;background:${color(ACT[c].kind)}"></span></span><span class="pct">${p.toFixed(1)}%</span></div>`;
+    }).join("");
+    const reach = r < 0 ? "never reached in training" : `reaches this decision ${(r / 10).toFixed(1)}% of the time`;
+    el.innerHTML = `<div class="hand"><div class="card">${R[a]}</div><div class="card">${R[b]}</div><div class="card">${R[S.u]}</div><span class="vs">vs</span><div class="card">${R[S.o]}</div></div>
+      <div class="dl">${lines}<span class="note">${weight(a, b, S.u, S.o)} card combinations; ${reach}</span></div>`;
+  }
+
+  function render() { renderUmat(); renderSpot(); renderGrid(); }
+
+  function load(json) {
+    D = json; R = D.ranks || R;
+    const stakes = (D.game.match(/\(([^)]*)\)/) || [, ""])[1];
+    $("meta").innerHTML = `${(D.iterations / 1e9 >= 1 ? (D.iterations / 1e9).toLocaleString() + " billion" : (D.iterations / 1e6).toLocaleString() + " million")} iterations<br>${stakes}`;
+    $("app").hidden = false; $("empty").hidden = true;
+    S.hand = pairIndex[0][2];   // A3
+    fixNode(); render();
+  }
+
+  $("bi-me").onclick = () => { S.biEqual = 0; fixNode(); render(); };
+  $("bi-opp").onclick = () => { S.biEqual = 1; fixNode(); render(); };
+  $("file").addEventListener("change", e => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { try { load(JSON.parse(rd.result)); } catch (err) { $("meta").textContent = "That file is not an exported strategy (" + err.message + ")"; } };
+    rd.readAsText(f);
+  });
+  const raw = $("data").textContent.trim();
+  if (raw && raw !== "/*DATA*/") { try { load(JSON.parse(raw)); } catch (e) { $("meta").textContent = "Embedded data could not be read: " + e.message; } }
+})();
+</script>

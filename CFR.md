@@ -190,6 +190,14 @@ cfr_razz_full play --strategy razz.mccfr --hands 20                 # you agains
 cfr_razz_full selfplay --strategy razz.mccfr --hands 5              # watch it play itself
 ```
 
+### Strategy viewer
+
+`cfr_razz_full export --strategy razz.mccfr --out razz_third_street.json` writes the third-street strategy
+of every hand (about 1 MB). Open `tools/viewer/razz_viewer.html` in a browser and load that file: a matrix of
+upcards (yours vs the opponent's, coloured by the mix at the chosen decision) picks the spot, and a grid of the
+91 down-card pairs shows each hand's raise/call/fold frequencies, how often the hand gets to that decision,
+and the numbers for one hand on hover or tap. Red = complete/bet/raise, green = bring-in/call/check, blue = fold.
+
 `--line` gives the betting on the earlier streets (complete lines, separated by `|`); the query prints your
 strategy at every decision of the current street. Stakes: `--ante`, `--bring-in-amount`, `--small-bet`,
 `--big-bet`, `--cap`. A strategy file is refused for other stakes or abstraction.

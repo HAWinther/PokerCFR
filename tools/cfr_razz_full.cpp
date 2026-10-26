@@ -6,6 +6,7 @@
 //   cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--deals 20000000]
 //   cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp]
 //                          [--line "i C c | b c"]   (with --up "2 5 7" --opp-up "K 9 Q" for later streets; 7th: --down A34)
+//   cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)
 //   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
 //   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
 //
@@ -16,6 +17,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -180,6 +183,61 @@ namespace {
     }
     return u;
   }
+
+  // Third-street strategy of every hand, as JSON for the strategy viewer (tools/viewer/razz_viewer.html).
+  // For each spot (your upcard, the opponent's upcard, who brings in) and each of your decision points:
+  // for the 91 down-card pairs (ranks a <= b, in order), the action probabilities and how often you get there
+  // with that hand (your own actions only), in per mille; -1 = never visited in training.
+  void export_third(const Game & g, const Solver & solver, std::ostream & out) {
+    const auto & graph = g.graph(3);
+    out << "{\"game\":\"" << g.name() << "\",\"iterations\":" << solver.iterations() << ",\"ranks\":\"" << RANK_CHARS << "\",\"nodes\":[";
+    for(size_t n = 0; n < graph.nodes.size(); n++)
+      out << (n ? "," : "") << "{\"seq\":\"" << graph.sequence[n] << "\",\"actor\":" << graph.nodes[n].actor << ",\"actions\":\"" << graph.nodes[n].actions << "\"}";
+    out << "],\"spots\":{";
+    bool first_spot = true;
+    for(int u = 0; u < 13; u++) for(int o = 0; o < 13; o++) for(int bi = 0; bi < 2; bi++) {
+      if(u != o and bi != (u > o ? 0 : 1)) continue;
+      // node -> per hand: probabilities and reach
+      std::map<int, std::vector<int>> probs, reach;
+      int hand = 0;
+      for(int a = 0; a < 13; a++) for(int b = a; b < 13; b++, hand++) {
+        Game::State s0 = make_state(g, {a, b}, {u}, {o}, bi);
+        std::function<void(const Game::State &, double)> walk = [&](const Game::State & s, double r) {
+          if(g.is_terminal(s) or s.street != 3) return;
+          const int na = g.num_actions(s);
+          std::vector<double> st(na, 1.0);
+          if(g.current_player(s) == 0) {
+            const size_t I = g.infoset(s);
+            st = solver.average_strategy(I, na);
+            auto & P = probs[s.node];
+            auto & R = reach[s.node];
+            if(P.empty()) { P.assign(91 * na, 0); R.assign(91, 0); }
+            for(int k = 0; k < na; k++) P[hand * na + k] = int(std::lround(1000 * st[k]));
+            R[hand] = solver.visits(I) == 0 ? -1 : int(std::lround(1000 * r));
+          }
+          for(int k = 0; k < na; k++) {
+            Game::State c = s;
+            g.apply(c, k);
+            walk(c, g.current_player(s) == 0 ? r * st[k] : r);
+          }
+        };
+        walk(s0, 1.0);
+      }
+      out << (first_spot ? "" : ",") << "\"" << u << "," << o << "," << bi << "\":{";
+      first_spot = false;
+      bool first_node = true;
+      for(auto & [n, P] : probs) {
+        out << (first_node ? "" : ",") << "\"" << n << "\":{\"p\":[";
+        first_node = false;
+        for(size_t k = 0; k < P.size(); k++) out << (k ? "," : "") << P[k];
+        out << "],\"r\":[";
+        for(size_t k = 0; k < reach[n].size(); k++) out << (k ? "," : "") << reach[n][k];
+        out << "]}";
+      }
+      out << "}";
+    }
+    out << "}}\n";
+  }
 }
 
 int main(int argc, char ** argv) {
@@ -191,6 +249,7 @@ int main(int argc, char ** argv) {
                  "  cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--deals 20000000]\n"
                  "  cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp] [--line \"i C c | b c\"]\n"
                  "                         later streets: --up \"2 5 7\" --opp-up \"K 9 Q\"; seventh street: --down A34\n"
+                 "  cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)\n"
                  "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --buckets 20\n"
@@ -263,6 +322,14 @@ int main(int argc, char ** argv) {
       std::cout << file << " (" << solver.iterations() << " iterations) vs " << get(opt, "vs", "") << " (" << other.iterations() << " iterations):\n"
                 << "  " << (gain >= 0 ? "+" : "") << fmt(gain, 4) << " +- " << fmt(0.5 * std::sqrt(ea * ea + eb * eb), 4) << " small bets per hand for " << file << "\n";
     }
+    else if(cmd == "export") {
+      solver.load(file);
+      const std::string out_path = get(opt, "out", "razz_third_street.json");
+      std::ofstream out(out_path);
+      if(not out) throw std::runtime_error("Cannot write " + out_path);
+      export_third(game, solver, out);
+      std::cout << "Wrote the third-street strategy to " << out_path << " (open it in tools/viewer/razz_viewer.html)\n";
+    }
     else if(cmd == "query") {
       solver.load(file);
       for(const char * k : {"down", "up", "opp-up"}) if(not opt.count(k)) throw std::runtime_error(std::string("query needs --") + k);
@@ -303,7 +370,7 @@ int main(int argc, char ** argv) {
         std::cout << "Total after " << hand << " hands: " << (total >= 0 ? "+" : "") << fmt(total) << " for " << (cmd == "play" ? "you" : "P0") << "\n";
       }
     }
-    else throw std::runtime_error("Unknown command " + cmd + " (solve, evaluate, compare, query, play or selfplay)");
+    else throw std::runtime_error("Unknown command " + cmd + " (solve, evaluate, compare, query, export, play or selfplay)");
   } catch(std::exception & e) {
     std::cerr << "Error: " << e.what() << "\n";
     return 1;
