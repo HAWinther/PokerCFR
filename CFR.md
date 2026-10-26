@@ -205,6 +205,7 @@ Follow a hand from third street to the end, with both ranges updating:
 ```sh
 cfr_razz_full export-explorer --strategy razz.mccfr --dir razz_explorer
 python3 tools/viewer/build_explorer.py razz_explorer razz_explorer.html   # one self-contained page, ~4 MB
+python3 tools/viewer/build_explorer.py razz_explorer razz_trainer.html --page trainer
 ```
 
 Open `razz_explorer.html` in a browser. Deal the upcards street by street (or pick random ones), choose each
@@ -214,6 +215,17 @@ what the strategy does with it now. On seventh street each cell averages over th
 reimplements the game's information sets in JavaScript (checked against 29,673 C++ test states); it ignores
 card removal between the two players' hidden cards. Lines the strategy never plays are flagged, and the range
 then shows the hands least unlikely to take them.
+
+### Trainer
+
+`razz_trainer.html` (built as above with `--page trainer`) deals you random hands against a bot that samples
+its actions from the strategy, with its own random cards. After each of your decisions it shows what the
+strategy does in your spot: good if it takes your action at least 25% of the time, fine at 5-25%, a mistake
+below 5% (with the strategy's preferred action). You can stop after mistakes and take them back. Session
+totals (hands, small bets won, mistakes) are kept in the browser.
+
+Both pages share `tools/viewer/razz_engine.js` (the game, its information sets and the A-5 low evaluation,
+checked against the C++ code).
 
 `--line` gives the betting on the earlier streets (complete lines, separated by `|`); the query prints your
 strategy at every decision of the current street. Stakes: `--ante`, `--bring-in-amount`, `--small-bet`,

@@ -1,0 +1,350 @@
+<meta charset="utf-8">
+<title>Razz Trainer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: the felt table across the top; below it your move + coaching on the left, the hand log on the right; one column on phones */
+:root {
+  --bg: #f3f4f7; --surface: #ffffff; --fg: #1a1e27; --muted: #677083; --line: #dadee6; --soft: #e9ecf1;
+  --accent: #2c5cc5; --felt: #e2eae4; --suit-red: #c2362b;
+  --aggr: #d0533a; --pass: #3b9566; --fold: #4f7fcf;
+  --good: #2f8a57; --ok: #b07a12; --bad: #c2362b;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11141a; --surface: #191d25; --fg: #e5e8ee; --muted: #8e97a8; --line: #2b313d; --soft: #232934;
+  --accent: #7ea2ff; --felt: #17211c; --suit-red: #f0776b;
+  --aggr: #d9604a; --pass: #3f9f6e; --fold: #5583d3;
+  --good: #4cc185; --ok: #e0a83a; --bad: #f0776b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11141a; --surface: #191d25; --fg: #e5e8ee; --muted: #8e97a8; --line: #2b313d; --soft: #232934;
+  --accent: #7ea2ff; --felt: #17211c; --suit-red: #f0776b;
+  --aggr: #d9604a; --pass: #3f9f6e; --fold: #5583d3;
+  --good: #4cc185; --ok: #e0a83a; --bad: #f0776b; color-scheme: dark }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; }
+.wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 24px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: 28px; letter-spacing: -0.01em; margin: 0; line-height: 1.1; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 70ch; }
+.stats { display: flex; gap: 18px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.stat { display: grid; gap: 0; }
+.stat span { font: 600 10px var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.stat b { font: 600 18px var(--font-mono); }
+button { font-family: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 12px; min-width: 0; align-content: start; }
+.label { font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.note { font-size: 12px; color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.table { background: var(--felt); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.seat { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+@media (max-width: 560px) { .seat { grid-template-columns: minmax(0, 1fr) auto; } .seat .cards { grid-column: 1 / -1; order: 3; } }
+.who { display: grid; gap: 2px; }
+.who b { font-family: var(--font-display); font-size: 17px; }
+.tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+.tag.on { color: var(--fg); border-color: var(--fg); }
+.cards { display: flex; gap: 5px; flex-wrap: wrap; align-items: end; }
+.card { font: 600 17px var(--font-mono); width: 40px; height: 56px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface);
+  display: grid; grid-template-rows: 1fr auto; place-items: center; padding-block: 4px 3px; box-shadow: 0 1px 0 var(--line); flex: none; line-height: 1; }
+.card .s { font-size: 14px; }
+.card.red { color: var(--suit-red); }
+.card.mine-down { transform: translateY(-6px); border-style: dashed; border-color: var(--muted); }
+.card.back { background: repeating-linear-gradient(135deg, var(--soft) 0 4px, var(--surface) 4px 8px); }
+.card.gap { margin-left: 8px; }
+.chips { font: 500 13px var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+.pot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-block: 1px dashed var(--line); padding-block: 6px; }
+.pot b { font-family: var(--font-display); font-size: 18px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 820px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.step-title { font-family: var(--font-display); font-weight: 600; font-size: 20px; margin: 0; }
+.acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.act { font: 600 15px var(--font-body); border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px; padding: 12px 10px; cursor: pointer;
+  box-shadow: inset 0 -3px 0 var(--k, var(--line)); }
+.act:hover { border-color: var(--fg); }
+.act:disabled { opacity: 0.4; cursor: default; }
+.act .hint { display: block; font: 500 11px var(--font-mono); color: var(--muted); margin-top: 2px; }
+.btn { font: 600 13px var(--font-body); border: 1px solid var(--fg); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 7px; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+.opts { display: grid; gap: 6px; font-size: 13px; }
+.opts label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+
+.verdict { border-radius: 8px; padding: 12px; display: grid; gap: 8px; background: var(--soft); border-left: 4px solid var(--v, var(--line)); }
+.verdict h4 { margin: 0; font: 600 16px var(--font-display); color: var(--v, var(--fg)); }
+.verdict.good { --v: var(--good); } .verdict.ok { --v: var(--ok); } .verdict.bad { --v: var(--bad); } .verdict.none { --v: var(--muted); }
+.dline { display: grid; grid-template-columns: 76px minmax(0, 1fr) 50px; gap: 8px; align-items: center; font-size: 13px; }
+.dline .track { height: 10px; background: var(--surface); border-radius: 3px; overflow: hidden; }
+.dline .track span { display: block; height: 100%; }
+.dline .pct { text-align: right; font: 12px var(--font-mono); }
+.dline.you { font-weight: 600; }
+
+.log { display: grid; gap: 10px; }
+.lstreet { display: grid; gap: 4px; }
+.lstreet .sname { font: 600 12px var(--font-body); color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.lstreet .sname code { font: 500 12px var(--font-mono); color: var(--fg); }
+.ev { font-size: 13px; display: flex; gap: 6px; align-items: baseline; }
+.ev .mark { font: 600 11px var(--font-mono); padding: 0 5px; border-radius: 3px; color: var(--surface); }
+.ev .mark.good { background: var(--good); } .ev .mark.ok { background: var(--ok); } .ev .mark.bad { background: var(--bad); } .ev .mark.none { background: var(--muted); }
+.result { font: 600 18px var(--font-display); }
+#move { display: grid; gap: 10px; }
+.loading { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Razz trainer</h1>
+      <p class="sub">Heads-up limit razz against the solver's strategy. You get a random hand; after each of your decisions you see what the strategy would have done.</p>
+    </div>
+    <div class="stats" aria-label="Session">
+      <div class="stat"><span>Hands</span><b id="st-hands">0</b></div>
+      <div class="stat"><span>Won</span><b id="st-net">0</b></div>
+      <div class="stat"><span>Decisions</span><b id="st-dec">0</b></div>
+      <div class="stat"><span>Mistakes</span><b id="st-mis">0</b></div>
+    </div>
+  </header>
+
+  <div id="loading" class="panel loading">Unpacking the strategy (about 30 MB)…</div>
+
+  <div id="app" class="wrap" hidden>
+    <section class="table" aria-label="Table">
+      <div class="seat" id="seat1"></div>
+      <div class="pot"><span class="note" id="streetname"></span><span>Pot <b id="pot"></b> <span class="note">small bets</span></span></div>
+      <div class="seat" id="seat0"></div>
+    </section>
+
+    <div class="main">
+      <section class="panel">
+        <div id="move"></div>
+        <div id="verdict"></div>
+        <div class="opts">
+          <label for="opt-stop"><input type="checkbox" id="opt-stop" checked> Stop after a mistake so I can take it back</label>
+          <label for="opt-hint"><input type="checkbox" id="opt-hint"> Show the strategy on the buttons before I act</label>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="label">This hand</div>
+        <div class="log" id="log"></div>
+        <div class="row"><button type="button" class="btn ghost" id="resetstats">Reset the session</button></div>
+      </section>
+    </div>
+    <p class="note" id="meta"></p>
+  </div>
+</div>
+
+<script type="application/octet-stream" id="d-manifest">/*manifest*/</script>
+<script type="application/octet-stream" id="d-bucket4">/*bucket4*/</script>
+<script type="application/octet-stream" id="d-late">/*late*/</script>
+<script type="application/octet-stream" id="d-s3">/*s3*/</script>
+<script type="application/octet-stream" id="d-s4">/*s4*/</script>
+<script type="application/octet-stream" id="d-s5">/*s5*/</script>
+<script type="application/octet-stream" id="d-s6">/*s6*/</script>
+<script type="application/octet-stream" id="d-s7">/*s7*/</script>
+
+<script>
+/*ENGINE*/
+</script>
+
+<script>
+(() => {
+  const R = "A23456789TJQK", SUITS = ["♠", "♥", "♣", "♦"], RED = [false, true, false, true];
+  const SUIT_STRENGTH = [3, 2, 0, 1];   // spades > hearts > diamonds > clubs (the bring-in tie-break)
+  const ACT = { i: ["Bring in", "pass"], C: ["Complete", "aggr"], c: ["Call", "pass"], k: ["Check", "pass"], b: ["Bet", "aggr"], r: ["Raise", "aggr"], f: ["Fold", "fold"] };
+  const VERB = { i: "bring in", C: "complete", c: "call", k: "check", b: "bet", r: "raise", f: "fold" };
+  const VERB3 = { i: "brings in", C: "completes", c: "calls", k: "checks", b: "bets", r: "raises", f: "folds" };
+  const KIND = { aggr: 0, pass: 1, fold: 2 };
+  const STREET = { 3: "Third street", 4: "Fourth street", 5: "Fifth street", 6: "Sixth street", 7: "Seventh street", 8: "Showdown" };
+  const GOOD = 0.25, OK = 0.05;   // your action's frequency in the strategy: >= 25% good, 5-25% fine, < 5% a mistake
+  const $ = id => document.getElementById(id);
+  const rank = c => c % 13, suit = c => Math.floor(c / 13);
+  const fmt = x => (Math.round(x * 100) / 100).toString();
+  const ordered = acts => [...acts].map((c, k) => ({ c, k })).sort((x, y) => KIND[ACT[x.c][1]] - KIND[ACT[y.c][1]]);
+
+  let E = null, G = null, villainTimer = null;
+  const stats = load() || { hands: 0, net: 0, dec: 0, mis: 0 };
+  function load() { try { return JSON.parse(localStorage.getItem("razz-trainer-stats")); } catch { return null; } }
+  function save() { try { localStorage.setItem("razz-trainer-stats", JSON.stringify(stats)); } catch {} }
+
+  // Cards: player p has cards[7p .. 7p+6] = down, down, 3rd-street up, 4th, 5th, 6th, 7th (down)
+  function newHand() {
+    clearTimeout(villainTimer);
+    const d = [...Array(52).keys()];
+    for (let i = 51; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+    const cards = d.slice(0, 14);
+    const u0 = cards[2], u1 = cards[9];
+    const bi = rank(u0) > rank(u1) || (rank(u0) === rank(u1) && SUIT_STRENGTH[suit(u0)] > SUIT_STRENGTH[suit(u1)]) ? 0 : 1;
+    G = { cards, s: E.newHand(rank(u0), rank(u1), bi), events: [{ type: "street", street: 3 }], verdict: null, waiting: false, undo: null, counted: false };
+    advance();
+  }
+  const hidden = (s, pl) => { const c = G.cards; const h = [rank(c[7 * pl]), rank(c[7 * pl + 1])]; if (s.street >= 7) h.push(rank(c[7 * pl + 6])); return h; };
+  // Deals the next street's upcards when a betting round has ended
+  function dealIfNeeded() {
+    const s = G.s;
+    if (s.needDeal) {
+      const k = s.street - 1;
+      G.s = E.deal(s, rank(G.cards[k]), rank(G.cards[7 + k]));
+      G.events.push({ type: "street", street: G.s.street });
+    } else if (s.street === 7 && !G.events.some(e => e.type === "street" && e.street === 7)) {
+      G.events.push({ type: "street", street: 7 });
+    }
+  }
+  function advance() {
+    dealIfNeeded();
+    render();
+    if (E.isOver(G.s)) { finish(); return; }
+    if (G.waiting) return;
+    if (E.actor(G.s) === 1) {
+      const delay = matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : 550;
+      villainTimer = setTimeout(villainActs, delay);
+    }
+  }
+  function villainActs() {
+    const s = G.s, st = E.strategy(s, 1, hidden(s, 1)).p, acts = E.actions(s);
+    let x = Math.random(), a = acts.length - 1;
+    for (let k = 0; k < acts.length; k++) { x -= st[k]; if (x < 0) { a = k; break; } }
+    G.events.push({ type: "act", pl: 1, ch: acts[a] });
+    G.s = E.apply(s, acts[a]);
+    advance();
+  }
+  function heroActs(ch) {
+    const s = G.s, acts = E.actions(s), st = E.strategy(s, 0, hidden(s, 0)), k = acts.indexOf(ch);
+    const best = st.p.indexOf(Math.max(...st.p));
+    const grade = !st.visited ? "none" : st.p[k] >= GOOD ? "good" : st.p[k] >= OK ? "ok" : "bad";
+    G.undo = { s, events: G.events.slice(), stats: { ...stats } };
+    G.verdict = { grade, acts, p: st.p, k, best, street: s.street };
+    G.events.push({ type: "act", pl: 0, ch, grade });
+    stats.dec++; if (grade === "bad") stats.mis++;
+    save();
+    G.s = E.apply(s, ch);
+    G.waiting = grade === "bad" && $("opt-stop").checked;
+    advance();
+  }
+  function takeBack() {
+    if (!G.undo) return;
+    clearTimeout(villainTimer);
+    G.s = G.undo.s; G.events = G.undo.events; Object.assign(stats, G.undo.stats); save();
+    G.undo = null; G.verdict = null; G.waiting = false; G.counted = false;
+    render();
+  }
+  function finish() {
+    if (G.counted) return;
+    G.counted = true;
+    const s = G.s;
+    let u;
+    if (s.folder >= 0) u = s.folder === 0 ? -s.c[0] : s.c[1];
+    else {
+      const all = p => G.cards.slice(7 * p, 7 * p + 7).map(rank);
+      const v0 = RazzEngine.lowValue(all(0)), v1 = RazzEngine.lowValue(all(1));
+      u = v0 < v1 ? s.c[1] : v0 > v1 ? -s.c[0] : 0;
+    }
+    G.result = u;
+    stats.hands++; stats.net += u; save();
+    render();
+  }
+
+  function cardHTML(c, opts = {}) {
+    if (opts.back) return `<div class="card back${opts.gap ? " gap" : ""}" aria-label="face-down card"></div>`;
+    return `<div class="card${RED[suit(c)] ? " red" : ""}${opts.mineDown ? " mine-down" : ""}${opts.gap ? " gap" : ""}" aria-label="${R[rank(c)]} of ${["spades", "hearts", "clubs", "diamonds"][suit(c)]}${opts.mineDown ? ", down" : ""}"><span>${R[rank(c)]}</span><span class="s">${SUITS[suit(c)]}</span></div>`;
+  }
+  function seatHTML(pl) {
+    const s = G.s, c = G.cards, show = pl === 0 || (E.isOver(s) && s.folder < 0);
+    const ups = s.ups[pl].length;
+    const cards = [cardHTML(c[7 * pl], { back: !show, mineDown: pl === 0 }), cardHTML(c[7 * pl + 1], { back: !show, mineDown: pl === 0 })];
+    for (let k = 0; k < ups; k++) cards.push(cardHTML(c[7 * pl + 2 + k]));
+    if (s.street >= 7) cards.push(cardHTML(c[7 * pl + 6], { back: !show, mineDown: pl === 0 }));
+    const acting = !E.isOver(s) && E.actor(s) === pl;
+    const tags = [s.bringIn === pl ? `<span class="tag">brought in</span>` : "", acting ? `<span class="tag on">${pl === 0 ? "your turn" : "thinking…"}</span>` : "",
+      s.folder === pl ? `<span class="tag on">folded</span>` : ""].join("");
+    let extra = "";
+    if (E.isOver(s) && s.folder < 0) extra = `<span class="note">${RazzEngine.lowName(c.slice(7 * pl, 7 * pl + 7).map(rank))}</span>`;
+    return `<div class="who"><b>${pl === 0 ? "You" : "Bot"}</b><div class="tags">${tags}</div>${extra}</div><div class="cards">${cards.join("")}</div><div class="chips">${fmt(s.c[pl])} in</div>`;
+  }
+
+  function verdictHTML() {
+    const v = G.verdict; if (!v) return "";
+    const head = {
+      good: `Good: the strategy ${VERB[v.acts[v.k]]}s here ${(100 * v.p[v.k]).toFixed(0)}% of the time`,
+      ok: `Fine, but uncommon: the strategy ${VERB[v.acts[v.k]]}s here only ${(100 * v.p[v.k]).toFixed(0)}% of the time`,
+      bad: `Mistake: the strategy would ${VERB[v.acts[v.best]]} (${(100 * v.p[v.best]).toFixed(0)}%)`,
+      none: "No advice: the solver never reached this spot in training",
+    }[v.grade];
+    const lines = v.grade === "none" ? "" : ordered(v.acts).map(({ c, k }) => `<div class="dline${k === v.k ? " you" : ""}"><span>${ACT[c][0]}${k === v.k ? " (you)" : ""}</span><span class="track"><span style="width:${100 * v.p[k]}%;background:var(--${ACT[c][1]})"></span></span><span class="pct">${(100 * v.p[k]).toFixed(1)}%</span></div>`).join("");
+    const buttons = G.undo ? `<div class="row"><button type="button" class="btn ghost" id="takeback">Take it back</button>${G.waiting ? `<button type="button" class="btn" id="cont">Continue the hand</button>` : ""}</div>` : "";
+    return `<div class="verdict ${v.grade}"><h4>${head}</h4>${lines}${buttons}</div>`;
+  }
+
+  function moveHTML() {
+    const s = G.s;
+    if (E.isOver(s)) {
+      const u = G.result ?? 0;
+      const text = s.folder === 0 ? "You fold." : s.folder === 1 ? "The bot folds." : u > 0 ? "You win at showdown." : u < 0 ? "The bot wins at showdown." : "Split pot.";
+      return `<div class="result">${text} ${u >= 0 ? "+" : ""}${fmt(u)} small bets</div><div class="row"><button type="button" class="btn" id="next">Next hand</button></div>`;
+    }
+    if (E.actor(s) === 1 || G.waiting) return `<h3 class="step-title">${G.waiting ? "Paused after a mistake" : "The bot is acting…"}</h3>`;
+    const acts = E.actions(s), hint = $("opt-hint").checked ? E.strategy(s, 0, hidden(s, 0)) : null;
+    return `<h3 class="step-title">Your move</h3><div class="acts">${ordered(acts).map(({ c, k }) => `<button type="button" class="act" data-ch="${c}" style="--k:var(--${ACT[c][1]})">${ACT[c][0]}${hint ? `<span class="hint">${(100 * hint.p[k]).toFixed(0)}%</span>` : ""}</button>`).join("")}</div>`;
+  }
+
+  function logHTML() {
+    const out = []; let cur = null;
+    const c = G.cards;
+    for (const e of G.events) {
+      if (e.type === "street") {
+        const st = e.street;
+        const show = st <= 6 ? `<code>you ${R[rank(c[st - 1])]}${SUITS[suit(c[st - 1])]} · bot ${R[rank(c[7 + st - 1])]}${SUITS[suit(c[7 + st - 1])]}</code>` : st === 7 ? `<code>you get ${R[rank(c[6])]}${SUITS[suit(c[6])]} down</code>` : "";
+        cur = []; out.push({ head: `${STREET[st]} ${show}`, items: cur });
+      } else {
+        const mark = e.pl === 0 ? `<span class="mark ${e.grade}">${{ good: "OK", ok: "~", bad: "!", none: "?" }[e.grade]}</span>` : "";
+        cur.push(`<div class="ev">${mark}<span>${e.pl === 0 ? `You ${VERB[e.ch]}` : `Bot ${VERB3[e.ch]}`}</span></div>`);
+      }
+    }
+    return out.map(x => `<div class="lstreet"><div class="sname">${x.head}</div>${x.items.join("")}</div>`).join("");
+  }
+
+  function render() {
+    const s = G.s;
+    $("seat0").innerHTML = seatHTML(0); $("seat1").innerHTML = seatHTML(1);
+    $("pot").textContent = fmt(s.c[0] + s.c[1]);
+    $("streetname").textContent = E.isOver(s) ? (s.folder >= 0 ? "Hand over" : "Showdown") : STREET[s.street];
+    $("move").innerHTML = moveHTML();
+    $("verdict").innerHTML = verdictHTML();
+    $("log").innerHTML = logHTML();
+    $("st-hands").textContent = stats.hands; $("st-net").textContent = (stats.net >= 0 ? "+" : "") + fmt(stats.net);
+    $("st-dec").textContent = stats.dec; $("st-mis").textContent = stats.mis + (stats.dec ? ` (${(100 * stats.mis / stats.dec).toFixed(0)}%)` : "");
+    document.querySelectorAll(".act").forEach(b => b.onclick = () => heroActs(b.dataset.ch));
+    const nb = $("next"); if (nb) nb.onclick = newHand;
+    const tb = $("takeback"); if (tb) tb.onclick = takeBack;
+    const cb = $("cont"); if (cb) cb.onclick = () => { G.waiting = false; advance(); };
+  }
+
+  $("opt-hint").onchange = () => G && render();
+  $("resetstats").onclick = () => { Object.assign(stats, { hands: 0, net: 0, dec: 0, mis: 0 }); save(); render(); };
+
+  async function bytes(id) {
+    const bin = Uint8Array.from(atob($(id).textContent.trim()), ch => ch.charCodeAt(0));
+    if (bin[0] === 0x1f && bin[1] === 0x8b) return new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    return bin;
+  }
+  (async () => {
+    try {
+      const names = ["bucket4", "late", "s3", "s4", "s5", "s6", "s7"];
+      const [man, ...rest] = await Promise.all(["manifest", ...names].map(n => bytes("d-" + n)));
+      const M = JSON.parse(new TextDecoder().decode(man)), bins = {};
+      names.forEach((n, i) => bins[n] = rest[i]);
+      E = RazzEngine.create(M, bins);
+      const it = M.iterations >= 1e9 ? `${M.iterations / 1e9} billion` : `${M.iterations / 1e6} million`;
+      $("meta").textContent = `Strategy: ${M.game} — ${it} iterations. Grades: your action is good if the strategy takes it at least 25% of the time, fine at 5-25%, a mistake below 5%. Mixed strategies are normal: several actions can be right.`;
+      $("loading").hidden = true; $("app").hidden = false;
+      newHand();
+    } catch (e) { $("loading").textContent = "The strategy could not be loaded: " + e.message; }
+  })();
+})();
+</script>
