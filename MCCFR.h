@@ -65,10 +65,13 @@ namespace MCCFR {
       int64_t prune_after = -1;
       float prune_threshold = -300.0f;
       double prune_probability = 0.95;
+      // Optional: where pruning may happen (e.g. not on the last street, where close decisions need every sample)
+      std::function<bool(const State &)> prune_allowed;
 
       // Linear-CFR-style discounting (as in Pluribus): while iterations() <= discount_until, every
       // discount_interval iterations all regrets and strategy sums are multiplied by k/(k+1), k = the number of
-      // intervals so far. Early, poor iterations then count less. Disabled while discount_interval <= 0.
+      // intervals so far. Early, poor iterations then count less. Disabled while discount_interval <= 0;
+      // discount_until < 0: for the whole run.
       int64_t discount_interval = 0;
       int64_t discount_until = 0;
 
@@ -77,7 +80,7 @@ namespace MCCFR {
         while(n > 0) {
           int64_t chunk = n;
           const int64_t now = iteration.load();
-          const bool discounting = discount_interval > 0 and now < discount_until;
+          const bool discounting = discount_interval > 0 and (discount_until < 0 or now < discount_until);
           if(discounting) chunk = std::min(chunk, (now / discount_interval + 1) * discount_interval - now);
           run_threads(threads, [&](int t, int nthreads) {
             std::mt19937_64 rng(seed_for(seed + uint64_t(now), t));
@@ -92,7 +95,7 @@ namespace MCCFR {
           });
           n -= chunk;
           const int64_t after = iteration.load();
-          if(discounting and after % discount_interval == 0 and after <= discount_until) {
+          if(discounting and after % discount_interval == 0 and (discount_until < 0 or after <= discount_until)) {
             const int64_t k = after / discount_interval;
             const float f = float(double(k) / double(k + 1));
             run_threads(threads, [&](int t, int nthreads) {
@@ -310,7 +313,8 @@ namespace MCCFR {
           int nexplore = 0;
           for(int a = 0; a < na; a++) {
             // only actions the current strategy never plays (sigma = 0) are skipped, so the value stays exact
-            explore[a] = not prune or sigma[a] > 0 or regret[I * na_max + a].load(std::memory_order_relaxed) >= prune_threshold;
+            explore[a] = not prune or sigma[a] > 0 or regret[I * na_max + a].load(std::memory_order_relaxed) >= prune_threshold
+                         or (prune_allowed and not prune_allowed(s));
             nexplore += explore[a];
           }
           if(nexplore == 0) for(int a = 0; a < na; a++) explore[a] = true;

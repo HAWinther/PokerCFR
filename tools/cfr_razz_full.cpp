@@ -1,7 +1,7 @@
 // cfr_razz_full: heads-up limit razz, betting on every street (3rd to 7th), solved with Monte Carlo CFR.
 //
 //   cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]
-//                          [--prune-after 5000000] [--prune-threshold -300] [--discount-interval 0 --discount-until 0] [--report-deals 1000000] [--minutes M]
+//                          [--prune-after 5000000] [--prune-threshold -300] [--discount-interval 0 --discount-until 0 (-1: always)] [--no-prune-from-street 8] [--report-deals 1000000] [--minutes M]
 //   cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]
 //   cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--vs-abstraction v2] [--deals 20000000]
 //   cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]
@@ -327,7 +327,7 @@ int main(int argc, char ** argv) {
   if(argc < 2) {
     std::cerr << "Usage:\n"
                  "  cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]\n"
-                 "                         [--prune-after 5000000] [--prune-threshold -300] [--discount-interval 0 --discount-until 0] [--report-deals 1000000] [--minutes M]\n"
+                 "                         [--prune-after 5000000] [--prune-threshold -300] [--discount-interval 0 --discount-until 0 (-1: always)] [--no-prune-from-street 8] [--report-deals 1000000] [--minutes M]\n"
                  "  cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]\n"
                  "  cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--vs-abstraction v2] [--deals 20000000]\n"
                  "  cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]\n"
@@ -368,6 +368,8 @@ int main(int argc, char ** argv) {
       solver.prune_threshold = std::stof(get(opt, "prune-threshold", "-300"));
       solver.discount_interval = std::stoll(get(opt, "discount-interval", "0"));
       solver.discount_until = std::stoll(get(opt, "discount-until", "0"));
+      const int no_prune_from = std::stoi(get(opt, "no-prune-from-street", "8"));
+      if(no_prune_from <= 7) solver.prune_allowed = [no_prune_from](const Game::State & s) { return s.street < no_prune_from; };
       std::cout << game.name() << ": " << game.num_infosets() << " information sets\n";
       const int64_t report_deals = std::stoll(get(opt, "report-deals", "1000000"));
       const double max_minutes = std::stod(get(opt, "minutes", "0"));   // stop after this much training time (0: no limit)

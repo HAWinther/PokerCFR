@@ -235,6 +235,17 @@ cfr_razz_full br --abstraction v1 --br-abstraction v2 --strategy old.mccfr
 cfr_razz_full compare --strategy razz.mccfr --vs old.mccfr --vs-abstraction v1
 ```
 
+### Long solves on a bigger machine (`tools/solve_razz.sh`)
+
+```sh
+tools/solve_razz.sh 10 8      # 10 hours on 8 cores; ABSTRACTION=v2 OUT=razz_long by default
+```
+
+Builds the tool, solves with the best settings found so far (pruning, Linear-CFR discounting), keeps snapshots
+after 1, 2, 4, 8, ... hours, measures each snapshot's exploitability (responder with v3 information) and builds
+the explorer and trainer pages. Interrupt it any time and run the same command again to continue. Memory:
+about 1 GB for the solve and 3.5 GB for each measurement.
+
 ### Strategy viewer
 
 `cfr_razz_full export --strategy razz.mccfr --out razz_third_street.json` writes the third-street strategy

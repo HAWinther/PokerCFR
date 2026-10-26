@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# A long full-razz solve for a machine with many cores, with snapshots, measurements and the browser pages.
+#
+#   tools/solve_razz.sh [hours] [threads]          e.g. tools/solve_razz.sh 24 32
+#
+# Environment (optional): ABSTRACTION=v2 (or v1, v3)   OUT=razz_long (output folder)
+#
+# Safe to interrupt and run again: it resumes from the last saved state (saved every few minutes).
+# It writes, in $OUT/:
+#   razz.mccfr                 the strategy (about 0.8 GB for v2)
+#   razz_<H>h.mccfr            snapshots after 1, 2, 4, 8, ... hours
+#   solve.log                  progress
+#   br_<H>h.log                exploitability measurements (lower bounds) of the snapshots
+#   razz_explorer.html, razz_trainer.html   the browser pages for the final strategy
+# Memory: the solve needs about 1 GB; each measurement about 3 GB more.
+set -euo pipefail
+HOURS=${1:-8}
+THREADS=${2:-0}                       # 0 = all cores
+ABS=${ABSTRACTION:-v2}
+OUT=${OUT:-razz_long}
+UNIT=${UNIT_MINUTES:-60}              # minutes per "hour" (for testing the script quickly)
+BR_ARGS=${BR_ARGS:-}                  # extra options for the measurements, e.g. "--samples 5000000"
+cd "$(dirname "$0")/.."
+
+echo "Building ..."
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release > /dev/null
+cmake --build build -j --target cfr_razz_full > /dev/null
+TOOL=./build/cfr_razz_full
+mkdir -p "$OUT"
+NCORES=$([ "$THREADS" -gt 0 ] && echo "$THREADS" || (nproc 2> /dev/null || sysctl -n hw.ncpu))
+
+# Settings found best on 2 cores (see CFR.md): pruning after a warm-up, Linear-CFR discounting.
+# The discount interval scales with the number of cores (about one discount every ~1-2 minutes).
+DISCOUNT_INTERVAL=$((10000000 * NCORES))
+REPORT=$((50000000 * NCORES))
+SETTINGS="--abstraction $ABS --threads $THREADS --report $REPORT --report-deals 0 --discount-interval $DISCOUNT_INTERVAL --discount-until -1"
+
+# Minutes of training already done (from the log), so that a restart continues the schedule
+done_minutes() { grep -o '[0-9]* s of training' "$OUT/solve.log" 2> /dev/null | tail -1 | awk '{print int($1 / 60)}' || echo 0; }
+total_done=0
+[ -f "$OUT/minutes_done" ] && total_done=$(cat "$OUT/minutes_done")
+
+for snap in 1 2 4 8 16 32 64 128; do
+  [ "$snap" -gt "$HOURS" ] && break
+  target=$((snap * UNIT))
+  [ -f "$OUT/razz_${snap}h.mccfr" ] && continue
+  if [ "$total_done" -lt "$target" ]; then
+    resume=""; [ -f "$OUT/razz.mccfr" ] && resume="--resume"
+    echo "Solving until ${snap} h (${NCORES} cores) ..."
+    $TOOL solve $SETTINGS $resume --iterations 1000000000000 --minutes $((target - total_done)) --out "$OUT/razz.mccfr" >> "$OUT/solve.log" 2>&1
+    total_done=$((total_done + $(done_minutes)))
+    echo "$total_done" > "$OUT/minutes_done"
+  fi
+  cp "$OUT/razz.mccfr" "$OUT/razz_${snap}h.mccfr"
+  tail -1 "$OUT/solve.log"
+done
+
+echo "Measuring the snapshots (exploitability lower bounds, responder with v3 information) ..."
+for f in "$OUT"/razz_*h.mccfr; do
+  log="$OUT/br_$(basename "${f%.mccfr}" | sed "s/razz_//").log"
+  [ -f "$log" ] && continue
+  $TOOL br --abstraction "$ABS" --br-abstraction v3 --threads "$THREADS" $BR_ARGS --strategy "$f" > "$log" 2>&1
+  grep "exploitability >=" "$log" | sed "s|^|$(basename "$f"): |"
+done
+
+echo "Building the browser pages ..."
+$TOOL export-explorer --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --dir "$OUT/explorer_data" > /dev/null
+python3 tools/viewer/build_explorer.py "$OUT/explorer_data" "$OUT/razz_explorer.html"
+python3 tools/viewer/build_explorer.py "$OUT/explorer_data" "$OUT/razz_trainer.html" --page trainer
+echo "Done: $OUT/"
