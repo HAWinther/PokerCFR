@@ -58,6 +58,14 @@ namespace MCCFR {
       int64_t iterations() const { return iteration.load(); }
       int64_t averaging_starts_at = 0;     // iterations before this are not averaged (warm-up)
 
+      // Regret-based pruning (as in Pluribus): after `prune_after` iterations, in a fraction `prune_probability`
+      // of the traversals, actions whose cumulative regret is below `prune_threshold` are not explored. They have
+      // zero probability in the current strategy, so this only saves time; the other traversals still explore
+      // them so that they can recover. Disabled while prune_after < 0.
+      int64_t prune_after = -1;
+      float prune_threshold = -300.0f;
+      double prune_probability = 0.95;
+
       // Runs n iterations (each: one deal, both players traverse) on `threads` threads
       void iterate(int64_t n, int threads = 0, uint64_t seed = 0) {
         run_threads(threads, [&](int t, int nthreads) {
@@ -66,7 +74,8 @@ namespace MCCFR {
             const int64_t it = ++iteration;
             for(int player = 0; player < 2; player++) {
               State s = g.deal(rng);
-              traverse(s, player, rng, it, nullptr);
+              const bool prune = prune_after >= 0 and it > prune_after and double(rng() >> 11) * 0x1.0p-53 < prune_probability;
+              traverse(s, player, rng, it, nullptr, prune);
             }
           }
         });
@@ -79,7 +88,7 @@ namespace MCCFR {
           for(int64_t k = t; k < n; k += nthreads) {
             const int64_t it = ++iteration;
             State s = g.deal(rng);
-            traverse(s, player, rng, it, &opponent);
+            traverse(s, player, rng, it, &opponent, false);
           }
         });
       }
@@ -130,37 +139,43 @@ namespace MCCFR {
       // (`br_iterations` each), plays their greedy policies against the strategy on `deals` sampled deals and
       // returns {gain against player 1, gain against player 0, value of the strategy in self-play}. The gains are
       // lower bounds on what a perfect opponent could win (the best responses use the same abstraction).
-      struct Exploitability { double gain_vs_p1 = 0, gain_vs_p0 = 0, value = 0, value_error = 0; double lower_bound() const { return (gain_vs_p1 + gain_vs_p0) / 2; } };
-      Exploitability approximate_exploitability(int64_t br_iterations, int64_t deals, int threads = 0, uint64_t seed = 1) const {
+      struct Exploitability { double gain_vs_p1 = 0, gain_vs_p0 = 0, value = 0, value_error = 0, gain_error = 0;   // gain_error: standard error of each gain (an upper estimate)
+        double lower_bound() const { return (gain_vs_p1 + gain_vs_p0) / 2; } };
+      // sample_actions: see evaluate_policies.
+      Exploitability approximate_exploitability(int64_t br_iterations, int64_t deals, int threads = 0, uint64_t seed = 1, bool sample_actions = false) const {
         Solver b0(g), b1(g);
         b0.iterate_best_response(*this, 0, br_iterations, threads, seed + 101);
         b1.iterate_best_response(*this, 1, br_iterations, threads, seed + 202);
-        auto self = evaluate_policies(g, average_policy(), average_policy(), deals, threads, seed);
-        auto v0 = evaluate_policies(g, b0.greedy_policy(*this), average_policy(), deals, threads, seed);
-        auto v1 = evaluate_policies(g, average_policy(), b1.greedy_policy(*this), deals, threads, seed);
+        auto self = evaluate_policies(g, average_policy(), average_policy(), deals, threads, seed, sample_actions);
+        auto v0 = evaluate_policies(g, b0.greedy_policy(*this), average_policy(), deals, threads, seed, sample_actions);
+        auto v1 = evaluate_policies(g, average_policy(), b1.greedy_policy(*this), deals, threads, seed, sample_actions);
         Exploitability e;
         e.value = self.first;
         e.value_error = self.second;
         e.gain_vs_p1 = v0.first - self.first;
         e.gain_vs_p0 = self.first - v1.first;
+        e.gain_error = std::sqrt(self.second * self.second + std::max(v0.second * v0.second, v1.second * v1.second));
         return e;
       }
 
       // Expected value for player 0 when player 0 plays `p0`'s and player 1 plays `p1`'s average strategy,
-      // averaged over `deals` sampled deals (exact over the actions). Returns {mean, standard error}.
-      static std::pair<double,double> evaluate(const GAME & game, const Solver & p0, const Solver & p1, int64_t deals, int threads = 0, uint64_t seed = 1) {
-        return evaluate_policies(game, p0.average_policy(), p1.average_policy(), deals, threads, seed);
+      // averaged over `deals` sampled deals. Returns {mean, standard error}. By default every action is followed
+      // (exact over the actions); with sample_actions = true one action is sampled at each decision, which is
+      // far cheaper per deal in big games (more deals are needed for the same precision). The deals depend only
+      // on the seed, so evaluations with the same seed and number of threads use the same deals.
+      static std::pair<double,double> evaluate(const GAME & game, const Solver & p0, const Solver & p1, int64_t deals, int threads = 0, uint64_t seed = 1, bool sample_actions = false) {
+        return evaluate_policies(game, p0.average_policy(), p1.average_policy(), deals, threads, seed, sample_actions);
       }
 
-      static std::pair<double,double> evaluate_policies(const GAME & game, const Policy & p0, const Policy & p1, int64_t deals, int threads = 0, uint64_t seed = 1) {
+      static std::pair<double,double> evaluate_policies(const GAME & game, const Policy & p0, const Policy & p1, int64_t deals, int threads = 0, uint64_t seed = 1, bool sample_actions = false) {
         std::vector<double> sum, sum2;
         std::mutex m;
         run_threads_static(threads, [&](int t, int nthreads) {
-          std::mt19937_64 rng(seed_for(seed, t) ^ 0xE7);
+          std::mt19937_64 rng(seed_for(seed, t) ^ 0xE7), action_rng(seed_for(seed, t) ^ 0x5A17);
           double s = 0, s2 = 0;
           for(int64_t k = t; k < deals; k += nthreads) {
             State st = game.deal(rng);
-            const double v = expected_policy(game, st, p0, p1);
+            const double v = sample_actions ? sampled_policy(game, st, p0, p1, action_rng) : expected_policy(game, st, p0, p1);
             s += v; s2 += v * v;
           }
           std::lock_guard<std::mutex> lock(m);
@@ -253,7 +268,7 @@ namespace MCCFR {
       }
 
       // External-sampling traversal for `player`; `fixed` = opponent's fixed strategy (best-response training)
-      double traverse(const State & s, int player, std::mt19937_64 & rng, int64_t it, const Solver * fixed) {
+      double traverse(const State & s, int player, std::mt19937_64 & rng, int64_t it, const Solver * fixed, bool prune) {
         if(g.is_terminal(s)) return g.utility(s, player);
         const int p = g.current_player(s), na = g.num_actions(s);
         const size_t I = g.infoset(s);
@@ -261,13 +276,23 @@ namespace MCCFR {
         if(p == player) {
           regret_matching(I, na, sigma);
           double va[8], v = 0;
+          bool explore[8];
+          int nexplore = 0;
+          for(int a = 0; a < na; a++) {
+            // only actions the current strategy never plays (sigma = 0) are skipped, so the value stays exact
+            explore[a] = not prune or sigma[a] > 0 or regret[I * na_max + a].load(std::memory_order_relaxed) >= prune_threshold;
+            nexplore += explore[a];
+          }
+          if(nexplore == 0) for(int a = 0; a < na; a++) explore[a] = true;
           for(int a = 0; a < na; a++) {
             State c = s;
             g.apply(c, a);
-            va[a] = traverse(c, player, rng, it, fixed);
+            // Pruning saves nothing on actions that end the hand (e.g. folds), so those are always evaluated
+            if(not explore[a]) { if(not g.is_terminal(c)) continue; explore[a] = true; }
+            va[a] = traverse(c, player, rng, it, fixed, prune);
             v += sigma[a] * va[a];
           }
-          for(int a = 0; a < na; a++) detail::atomic_add(regret[I * na_max + a], float(va[a] - v));
+          for(int a = 0; a < na; a++) if(explore[a]) detail::atomic_add(regret[I * na_max + a], float(va[a] - v));
           if(fixed) for(int a = 0; a < na; a++) detail::atomic_add(strategy_sum[I * na_max + a], float(sigma[a]));
           return v;
         }
@@ -281,7 +306,18 @@ namespace MCCFR {
         }
         State c = s;
         g.apply(c, sample(sigma, na, rng));
-        return traverse(c, player, rng, it, fixed);
+        return traverse(c, player, rng, it, fixed, prune);
+      }
+
+      // Value for player 0 of one playout of a deal, sampling the actions from the policies
+      static double sampled_policy(const GAME & game, State s, const Policy & p0, const Policy & p1, std::mt19937_64 & rng) {
+        double st[8];
+        while(not game.is_terminal(s)) {
+          const int p = game.current_player(s), na = game.num_actions(s);
+          (p == 0 ? p0 : p1)(game.infoset(s), na, st);
+          game.apply(s, sample(st, na, rng));
+        }
+        return game.utility(s, 0);
       }
 
       // Expected value for player 0 of a deal, both players following their policies

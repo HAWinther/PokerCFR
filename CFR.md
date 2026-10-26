@@ -130,3 +130,66 @@ cfr_razz34 play --strategy razz34.mccfr --hands 20
 
 Actions in `--third`: `i` bring-in, `C` complete, `c` call, `r` raise (and `k` check, `b` bet, `f` fold).
 Stakes: `--ante`, `--bring-in-amount`, `--small-bet`, `--cap`; abstraction: `--buckets`.
+
+## Full heads-up limit razz, 3rd to 7th street (`RazzFullMCCFR.h`, `cfr_razz_full`)
+
+Betting on every street; the actual 7-card lows decide the showdown.
+
+- Rules: as above, plus fifth to seventh street with **big bets** (2 small bets by default, `--big-bet`), cap 4
+  bets per street. From fourth street the best (lowest) board acts first: unpaired before paired (two pair
+  before trips), then the highest card, the next highest, ...; equal boards: the player who did not bring in.
+- **Third street: exact. Fourth street: as in `cfr_razz34`.**
+- **Fifth to seventh street** (one table of 1.3 million information sets per street):
+  - your cards as one of 16 equity buckets. The equity is that of your *low shape* (how many distinct ranks
+    you have, up to 5, and the highest and second highest of your best ones) against the opponent's board
+    shape, with no further betting. It comes from `data/razz_late_equity.bin`, built from 100 million
+    simulated deals (about 45 s on 2 cores, done once); rare shapes are shrunk toward a coarser estimate;
+  - each board as its highest card group (A-5, 6, 7, 8, 9-T, J-Q, K) and whether it is paired;
+  - the pot when the street starts (7 levels), who bet or raised last on the previous street (you, the
+    opponent, nobody), who acts first, and this street's betting.
+- 9.1 million information sets in all, 219 MB.
+
+**Regret-based pruning** (`Solver::prune_after`, `prune_threshold`, `prune_probability`), as in Pluribus:
+after a warm-up, 95% of the traversals skip actions whose cumulative regret is below the threshold (only
+actions the current strategy never plays, and never actions that end the hand). Skipped actions recover
+in the other 5%. It is a heuristic: in tiny games such as Leduc it slows convergence (in a million iterations
+the strategy ends up a few times more exploitable). In full razz it is a clear win:
+
+| 15 minutes on 2 cores | Iterations | Head-to-head vs no pruning |
+|---|---|---|
+| no pruning | 30 million (33k/s) | |
+| pruning, threshold -300 small bets | 200 million (220k/s) | +0.013 small bets/hand |
+| pruning, threshold -3000 | 95 million (105k/s) | +0.018 |
+
+(Pruning also gets faster as the solve goes on, as more regrets fall below the threshold.) The tool
+prunes by default after 5 million iterations, with threshold -300 (`--prune-after -1` turns it off).
+
+**How good is it?** On 2 cores:
+
+| Iterations | Time | Best-response gain (20M-iteration BR) | Head-to-head |
+|---|---|---|---|
+| 50 million | 6 min | >= 0.010 small bets/hand | |
+| 1 billion | 54 min (310k iterations/s at the end) | none found (the best response loses 0.019) | beats the 50M strategy by 0.023 small bets/hand |
+
+The self-play value is 0.000 +- 0.001 (the game is symmetric). As before, a sampled best response is a weak
+opponent for 9 million information sets, so "none found" means "small", not "zero". The abstraction itself
+also costs something that no best response in the same abstraction can see: a strategy that knows the exact
+cards on fifth to seventh street could do better. Bigger abstractions are a matter of `infoset()` and memory.
+
+Evaluations sample the actions (`sample_actions`), so 20 million deals take about 20 seconds.
+
+```sh
+cfr_razz_full solve --iterations 1000000000 --out razz.mccfr        # ~1 hour on 2 cores; saves every --report iterations
+cfr_razz_full solve --minutes 30 --out razz.mccfr --resume          # continue for 30 more minutes
+cfr_razz_full evaluate --strategy razz.mccfr                        # self-play value and best-response gains
+cfr_razz_full compare --strategy razz.mccfr --vs other.mccfr        # head-to-head
+cfr_razz_full query --strategy razz.mccfr --down A3 --up 2 --opp-up K
+cfr_razz_full query --strategy razz.mccfr --down A3 --up "2 5 8" --opp-up "7 K 4" --line "i C c | k b c"
+cfr_razz_full query --strategy razz.mccfr --down A3Q --up "2 5 8 K" --opp-up "7 K 4 6" --line "i C c | k b c | b c | b c"
+cfr_razz_full play --strategy razz.mccfr --hands 20                 # you against the strategy
+cfr_razz_full selfplay --strategy razz.mccfr --hands 5              # watch it play itself
+```
+
+`--line` gives the betting on the earlier streets (complete lines, separated by `|`); the query prints your
+strategy at every decision of the current street. Stakes: `--ante`, `--bring-in-amount`, `--small-bet`,
+`--big-bet`, `--cap`. A strategy file is refused for other stakes or abstraction.

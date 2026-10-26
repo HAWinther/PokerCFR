@@ -1,0 +1,312 @@
+// cfr_razz_full: heads-up limit razz, betting on every street (3rd to 7th), solved with Monte Carlo CFR.
+//
+//   cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]
+//                          [--prune-after 5000000] [--prune-threshold -300] [--report-deals 1000000] [--minutes M]
+//   cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]
+//   cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--deals 20000000]
+//   cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp]
+//                          [--line "i C c | b c"]   (with --up "2 5 7" --opp-up "K 9 Q" for later streets; 7th: --down A34)
+//   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
+//   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
+//
+// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --buckets 20
+//               --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin
+// Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise. Amounts are in small bets.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <iomanip>
+#include <iostream>
+#include <map>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "MCCFR.h"
+#include "RazzFullMCCFR.h"
+
+using RAZZ::RANK_CHARS;
+using Game = RAZZ::RazzFullGame;
+using Solver = MCCFR::Solver<Game>;
+
+namespace {
+  const char * STREET_NAMES[8] = {"", "", "", "Third street", "Fourth street", "Fifth street", "Sixth street", "Seventh street"};
+
+  std::string get(const std::map<std::string, std::string> & o, const std::string & k, const std::string & def) {
+    auto it = o.find(k);
+    return it == o.end() ? def : it->second;
+  }
+  std::map<std::string, std::string> parse(int argc, char ** argv) {
+    std::map<std::string, std::string> opt;
+    for(int i = 2; i < argc; i++) {
+      std::string a = argv[i];
+      if(a.rfind("--", 0) != 0) throw std::runtime_error("Unexpected argument " + a);
+      a = a.substr(2);
+      if(a == "resume") { opt[a] = "1"; continue; }
+      if(i + 1 >= argc) throw std::runtime_error("Missing value for --" + a);
+      opt[a] = argv[++i];
+    }
+    return opt;
+  }
+  std::vector<int> ranks_of(const std::string & s) {
+    const std::string ranks = RANK_CHARS;
+    std::vector<int> r;
+    for(char c : s) {
+      if(c == ' ' or c == ',') continue;
+      auto i = ranks.find(char(std::toupper(c)));
+      if(i == std::string::npos) throw std::runtime_error(std::string("Unknown rank ") + c);
+      r.push_back(int(i));
+    }
+    return r;
+  }
+  std::string fmt(double x, int prec = 2) { std::ostringstream s; s << std::fixed << std::setprecision(prec) << x; return s.str(); }
+  std::string action_name(char a) {
+    switch(a) {
+      case 'i': return "bring-in"; case 'C': return "complete"; case 'k': return "check"; case 'b': return "bet";
+      case 'c': return "call"; case 'f': return "fold"; case 'r': return "raise";
+    }
+    return "?";
+  }
+  std::string card_string(int c) { return std::string{RANK_CHARS[c % 13], "shcd"[c / 13]}; }
+
+  // A state where P0 holds `down` (2 or 3 ranks) and `up` (1-4 ranks) and P1 shows `oup`; all other cards are
+  // filled in. Equal third-street upcards: suits make `bring_in` bring in.
+  Game::State make_state(const Game & g, const std::vector<int> & down, const std::vector<int> & up, const std::vector<int> & oup, int bring_in) {
+    if(up.empty() or up.size() > 4 or oup.size() != up.size() or down.size() < 2 or down.size() > 3) throw std::runtime_error("bad number of cards");
+    std::vector<int> taken;
+    auto take = [&](int r, int preferred_suit = -1) {
+      for(int k = 0; k < 4; k++) {
+        const int suit = preferred_suit >= 0 ? (preferred_suit + k) % 4 : k;
+        const int c = suit * 13 + r;
+        if(std::find(taken.begin(), taken.end(), c) == taken.end()) { taken.push_back(c); return c; }
+      }
+      throw std::runtime_error(std::string("More than four ") + RANK_CHARS[r] + "s");
+    };
+    Game::State s;
+    std::fill(s.card.begin(), s.card.end(), uint8_t(255));
+    // suits: s=0 h=1 c=2 d=3; strength spades > hearts > diamonds > clubs
+    if(up[0] == oup[0]) { s.card[2] = uint8_t(take(up[0], bring_in == 0 ? 0 : 2)); s.card[9] = uint8_t(take(oup[0], bring_in == 0 ? 2 : 0)); }
+    else { s.card[2] = uint8_t(take(up[0])); s.card[9] = uint8_t(take(oup[0])); }
+    s.card[0] = uint8_t(take(down[0])); s.card[1] = uint8_t(take(down[1]));
+    if(down.size() > 2) s.card[6] = uint8_t(take(down[2]));
+    for(size_t k = 1; k < up.size() and k < 4; k++) s.card[2 + k] = uint8_t(take(up[k]));
+    for(size_t k = 1; k < oup.size() and k < 4; k++) s.card[9 + k] = uint8_t(take(oup[k]));
+    int next = 0;
+    for(auto & c : s.card) if(c == 255) {
+      while(std::find(taken.begin(), taken.end(), next) != taken.end()) next++;
+      taken.push_back(next);
+      c = uint8_t(next);
+    }
+    g.start(s);
+    return s;
+  }
+
+  int apply_char(const Game & g, Game::State & s, char a) {
+    for(int k = 0; k < g.num_actions(s); k++) if(g.action_char(s, k) == a) { g.apply(s, k); return k; }
+    throw std::runtime_error(std::string("Action '") + a + "' (" + action_name(a) + ") is not possible here");
+  }
+
+  // Prints P0's strategy at every decision of the current street reachable from s
+  void print_street(const Game & g, const Solver & solver, const Game::State & s, const std::string & seq, int street, double reach) {
+    if(g.is_terminal(s) or s.street != street) return;
+    const int na = g.num_actions(s);
+    std::vector<double> st(na, 1.0);
+    if(g.current_player(s) == 0) {
+      st = solver.average_strategy(g.infoset(s), na);
+      std::cout << "    " << std::left << std::setw(26) << (seq.empty() ? "(first action)" : seq) << std::right;
+      for(int a = 0; a < na; a++) std::cout << "  " << action_name(g.action_char(s, a)) << " " << fmt(100 * st[a], 0) << "%";
+      if(solver.visits(g.infoset(s)) == 0) std::cout << "   (never visited in training)";
+      else if(reach < 1e-3) std::cout << "   (not reached with this hand)";
+      std::cout << "\n";
+    }
+    for(int a = 0; a < na; a++) {
+      Game::State c = s;
+      g.apply(c, a);
+      print_street(g, solver, c, seq + (seq.empty() ? "" : " ") + action_name(g.action_char(s, a)), street, reach * st[a]);
+    }
+  }
+
+  int sample(const std::vector<double> & p, std::mt19937_64 & rng) {
+    std::uniform_real_distribution<double> u(0, 1);
+    double x = u(rng), acc = 0;
+    for(size_t a = 0; a < p.size(); a++) { acc += p[a]; if(x < acc) return int(a); }
+    return int(p.size()) - 1;
+  }
+
+  std::string show_hand(const Game::State & s, int pl, int street, bool hidden) {
+    std::string out = "(";
+    const uint8_t * c = &s.card[7 * pl];
+    out += hidden ? "-- --" : card_string(c[0]) + " " + card_string(c[1]);
+    out += ")";
+    for(int k = 2; k < 2 + Game::upcards(std::min(street, 7)); k++) out += " " + card_string(c[k]);
+    if(street >= 7) out += hidden ? " (--)" : " (" + card_string(c[6]) + ")";
+    return out;
+  }
+
+  // Plays one hand; human = 0 (P0 is a person) or -1 (both seats bot)
+  double play_hand(const Game & game, const Solver & solver, std::mt19937_64 & rng, int human) {
+    Game::State s = game.deal(rng);
+    int street = 0;
+    while(not game.is_terminal(s)) {
+      if(s.street != street) {
+        street = s.street;
+        std::cout << STREET_NAMES[street] << ":  " << (human == 0 ? "You" : "P0") << ": " << show_hand(s, 0, street, false) << "    "
+                  << (human == 0 ? "Bot" : "P1") << ": " << show_hand(s, 1, street, human == 0) << "    pot " << fmt(s.c[0] + s.c[1]) << "\n";
+      }
+      const int na = game.num_actions(s), pl = game.current_player(s);
+      int a;
+      if(pl == human) {
+        std::cout << "  Your action:";
+        for(int k = 0; k < na; k++) std::cout << "  " << k + 1 << ") " << action_name(game.action_char(s, k));
+        std::cout << "  > " << std::flush;
+        std::string line;
+        if(not std::getline(std::cin, line)) { std::cout << "\n"; std::exit(0); }
+        a = std::atoi(line.c_str()) - 1;
+        if(a < 0 or a >= na) { std::cout << "  Choose 1-" << na << "\n"; continue; }
+      } else {
+        a = sample(solver.average_strategy(game.infoset(s), na), rng);
+        std::cout << "  " << (human == 0 ? "Bot" : (pl == 0 ? "P0" : "P1")) << ": " << action_name(game.action_char(s, a)) << "\n";
+      }
+      game.apply(s, a);
+    }
+    const double u = game.utility(s, 0);
+    const std::string me = human == 0 ? "You" : "P0", bot = human == 0 ? "The bot" : "P1";
+    if(s.folder >= 0) std::cout << (s.folder == 0 ? me : bot) << " folds: " << (u >= 0 ? "+" : "") << fmt(u) << " for " << me << "\n";
+    else {
+      std::cout << "Showdown:\n  " << me << ": " << show_hand(s, 0, 8, false) << "\n  " << (human == 0 ? "Bot" : "P1") << ": " << show_hand(s, 1, 8, false) << "\n  "
+                << (u > 0 ? me + " wins " : (u < 0 ? bot + " wins " : "Split ")) << "(" << (u >= 0 ? "+" : "") << fmt(u) << " for " << me << ")\n";
+    }
+    return u;
+  }
+}
+
+int main(int argc, char ** argv) {
+  if(argc < 2) {
+    std::cerr << "Usage:\n"
+                 "  cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]\n"
+                 "                         [--prune-after 5000000] [--prune-threshold -300] [--report-deals 1000000] [--minutes M]\n"
+                 "  cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]\n"
+                 "  cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--deals 20000000]\n"
+                 "  cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp] [--line \"i C c | b c\"]\n"
+                 "                         later streets: --up \"2 5 7\" --opp-up \"K 9 Q\"; seventh street: --down A34\n"
+                 "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
+                 "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
+                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --buckets 20\n"
+                 "              --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin\n"
+                 "Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise; streets separated by |\n";
+    return 1;
+  }
+  try {
+    const std::string cmd = argv[1];
+    const auto opt = parse(argc, argv);
+    RAZZ::RazzFullParams params;
+    params.ante = std::stod(get(opt, "ante", "0.2"));
+    params.bring_in = std::stod(get(opt, "bring-in-amount", "0.3"));
+    params.small_bet = std::stod(get(opt, "small-bet", "1"));
+    params.big_bet = std::stod(get(opt, "big-bet", "2"));
+    params.cap = std::stoi(get(opt, "cap", "4"));
+    const auto equity4 = RAZZ::EquityTable4v2::LoadOrCompute(get(opt, "equity4", "data/razz4_equity.bin"));
+    const auto late = RAZZ::LateEquityTable::LoadOrCompute(get(opt, "late-equity", "data/razz_late_equity.bin"));
+    Game game(params, equity4, late, std::stoi(get(opt, "buckets", "20")));
+    Solver solver(game);
+    const int threads = std::stoi(get(opt, "threads", "0"));
+    const std::string file = get(opt, cmd == "solve" ? "out" : "strategy", "razz.mccfr");
+
+    if(cmd == "solve") {
+      if(opt.count("resume")) { solver.load(file); std::cout << "Resuming from " << file << " (" << solver.iterations() << " iterations)\n"; }
+      const int64_t iterations = std::stoll(get(opt, "iterations", "100000000"));
+      const int64_t report = std::stoll(get(opt, "report", "10000000"));
+      solver.prune_after = std::stoll(get(opt, "prune-after", "5000000"));
+      solver.prune_threshold = std::stof(get(opt, "prune-threshold", "-300"));
+      std::cout << game.name() << ": " << game.num_infosets() << " information sets\n";
+      const int64_t report_deals = std::stoll(get(opt, "report-deals", "1000000"));
+      const double max_minutes = std::stod(get(opt, "minutes", "0"));   // stop after this much training time (0: no limit)
+      double train_seconds = 0;
+      for(int64_t done = 0; done < iterations and (max_minutes <= 0 or train_seconds < 60 * max_minutes); ) {
+        const int64_t step = std::min(report, iterations - done);
+        const auto t0 = std::chrono::steady_clock::now();
+        solver.iterate(step, threads);
+        train_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        done += step;
+        std::cout << "  iteration " << std::setw(11) << solver.iterations() << ": " << fmt(train_seconds, 0) << " s of training ("
+                  << fmt(double(done) / train_seconds / 1000, 0) << "k iterations/s)";
+        if(report_deals > 0) {
+          auto [v, e] = Solver::evaluate(game, solver, solver, report_deals, threads, 3, true);
+          std::cout << ", self-play value for P0 " << fmt(v, 4) << " +- " << fmt(e, 4);
+        }
+        std::cout << "\n" << std::flush;
+        solver.save(file);
+      }
+      std::cout << "Saved the strategy to " << file << "\n";
+    }
+    else if(cmd == "evaluate") {
+      solver.load(file);
+      const int64_t brn = std::stoll(get(opt, "br-iterations", "20000000")), deals = std::stoll(get(opt, "deals", "20000000"));
+      std::cout << game.name() << "\n  " << solver.iterations() << " iterations\n  training best responses (" << brn << " iterations each) ...\n" << std::flush;
+      const auto e = solver.approximate_exploitability(brn, deals, threads, 7, true);
+      std::cout << "  self-play value for P0:   " << fmt(e.value, 4) << " +- " << fmt(e.value_error, 4) << " small bets per hand (about 0: the game is symmetric)\n"
+                << "  best response gain vs P1: " << fmt(e.gain_vs_p1, 4) << " +- " << fmt(e.gain_error, 4) << "\n"
+                << "  best response gain vs P0: " << fmt(e.gain_vs_p0, 4) << " +- " << fmt(e.gain_error, 4) << "\n"
+                << "  exploitability >=         " << fmt(e.lower_bound(), 4) << " small bets per hand"
+                << " (a lower bound: the best responses are trained by sampling and use the same card abstraction)\n";
+    }
+    else if(cmd == "compare") {
+      solver.load(file);
+      Solver other(game);
+      other.load(get(opt, "vs", ""));
+      const int64_t deals = std::stoll(get(opt, "deals", "20000000"));
+      auto [a, ea] = Solver::evaluate(game, solver, other, deals, threads, 11, true);   // file as P0
+      auto [b, eb] = Solver::evaluate(game, other, solver, deals, threads, 11, true);   // file as P1
+      const double gain = 0.5 * (a - b);
+      std::cout << file << " (" << solver.iterations() << " iterations) vs " << get(opt, "vs", "") << " (" << other.iterations() << " iterations):\n"
+                << "  " << (gain >= 0 ? "+" : "") << fmt(gain, 4) << " +- " << fmt(0.5 * std::sqrt(ea * ea + eb * eb), 4) << " small bets per hand for " << file << "\n";
+    }
+    else if(cmd == "query") {
+      solver.load(file);
+      for(const char * k : {"down", "up", "opp-up"}) if(not opt.count(k)) throw std::runtime_error(std::string("query needs --") + k);
+      const auto down = ranks_of(get(opt, "down", "")), up = ranks_of(get(opt, "up", "")), oup = ranks_of(get(opt, "opp-up", ""));
+      if(up.empty() or up.size() > 4 or up.size() != oup.size()) throw std::runtime_error("--up and --opp-up need the same number (1-4) of upcards");
+      const int street = up.size() == 4 and down.size() == 3 ? 7 : int(up.size()) + 2;
+      if(down.size() != (street == 7 ? 3u : 2u)) throw std::runtime_error("--down needs two ranks (three on seventh street, e.g. A34)");
+      const int bring_in = up[0] != oup[0] ? (up[0] > oup[0] ? 0 : 1) : (get(opt, "bring-in", "me") == "me" ? 0 : 1);
+      Game::State s = make_state(game, down, up, oup, bring_in);
+      // the betting on earlier streets
+      std::istringstream acts(get(opt, "line", ""));
+      std::string a, history;
+      while(acts >> a) {
+        if(a == "|") { if(not history.empty()) history += " |"; continue; }
+        apply_char(game, s, a[0]);
+        history += " " + action_name(a[0]);
+      }
+      if(game.is_terminal(s)) throw std::runtime_error("the line ends the hand");
+      if(s.street != street) throw std::runtime_error("--line reaches " + std::string(STREET_NAMES[s.street]) + ", but the cards given are for "
+                                                      + STREET_NAMES[street] + " (give complete lines for the earlier streets, separated by |)");
+      std::cout << game.name() << "\n" << STREET_NAMES[street] << ".  You: " << show_hand(s, 0, street, false) << "   Opponent: " << show_hand(s, 1, street, true)
+                << "\n  " << (s.bring_in == 0 ? "you brought in" : "the opponent brought in");
+      if(street > 3) std::cout << "; " << (s.first == 0 ? "you act first" : "the opponent acts first") << "; pot " << fmt(s.c[0] + s.c[1]);
+      if(not history.empty()) std::cout << "\n  betting so far:" << history;
+      std::cout << "\n" << (street == 3 ? "  (exact information sets)\n" : "  (abstracted information sets)\n");
+      print_street(game, solver, s, "", street, 1.0);
+    }
+    else if(cmd == "play" or cmd == "selfplay") {
+      solver.load(file);
+      const int hands = std::stoi(get(opt, "hands", "10"));
+      std::mt19937_64 rng(std::stoull(get(opt, "seed", std::to_string(std::random_device{}()))));
+      double total = 0;
+      std::cout << game.name() << "\n" << (cmd == "play" ? "You are P0, the bot plays the MCCFR strategy." : "The strategy plays both seats.")
+                << " Amounts in small bets.\n";
+      for(int hand = 1; hand <= hands; hand++) {
+        std::cout << "\n=== Hand " << hand << " ===\n";
+        total += play_hand(game, solver, rng, cmd == "play" ? 0 : -1);
+        std::cout << "Total after " << hand << " hands: " << (total >= 0 ? "+" : "") << fmt(total) << " for " << (cmd == "play" ? "you" : "P0") << "\n";
+      }
+    }
+    else throw std::runtime_error("Unknown command " + cmd + " (solve, evaluate, compare, query, play or selfplay)");
+  } catch(std::exception & e) {
+    std::cerr << "Error: " << e.what() << "\n";
+    return 1;
+  }
+  return 0;
+}
