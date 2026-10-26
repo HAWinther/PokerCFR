@@ -190,6 +190,51 @@ cfr_razz_full play --strategy razz.mccfr --hands 20                 # you agains
 cfr_razz_full selfplay --strategy razz.mccfr --hands 5              # watch it play itself
 ```
 
+### Measuring exploitability: Monte Carlo best response (`BestResponse.h`, `cfr_razz_full br`)
+
+A best response trained by MCCFR against a frozen strategy (`evaluate`) is far too weak for millions of
+information sets: against the 1-billion-iteration strategy it *lost* 0.019 small bets per hand. `br` uses
+policy iteration instead:
+
+1. Start from the strategy itself. Play sampled hands; at each of the responder's decisions roll out every
+   action (same cards and random numbers for all of them) and average each action's advantage per
+   information set.
+2. Switch only where an action is better by more than 2 standard errors (`--z`); elsewhere keep the strategy,
+   so noise never makes the responder worse.
+3. Measure the gain on fresh hands with the performance-difference identity (only the decisions where the
+   responder deviates contribute), then repeat.
+
+Each round's gain is a valid lower bound on the exploitability. On Leduc poker it reaches 90-100% of the exact
+best response (`TestsCFR.h` computes the exact one by enumeration). The responder may use a different (finer)
+abstraction than the strategy (`--br-abstraction`), so strategies with different abstractions can be measured
+with the same yardstick; `compare --vs-abstraction` plays them head-to-head.
+
+### Abstraction v2 (the default)
+
+Fourth street 30 buckets (v1: 20); fifth to seventh street 24 buckets (v1: 16), plus on fifth and sixth street
+two features: **made** (five different ranks already) and **dead cards** (how many A-8 cards you lack show on the
+opponent's board: 0, 1, 2+). 33 million information sets, 800 MB. `--abstraction v1` for the old one.
+
+Results on 2 cores (exploitability lower bounds after 3 rounds of 50M sampled hands; small bets per hand):
+
+| Strategy | Solve time | Responder with v1 information | Responder with v2 information | Head-to-head vs v2 |
+|---|---|---|---|---|
+| v1, 50M iterations | 6 min | >= 0.039 | | |
+| v1, 1B iterations | 54 min | >= 0.019 | >= 0.025 | -0.009 |
+| v1, 2.6B iterations | 113 min | | >= 0.025 | -0.007 |
+| **v2, 2.7B iterations** | **113 min** | | **>= 0.0125** | |
+
+With the same solve time, v2 is half as exploitable and wins head-to-head. Solving v1 longer no longer helps
+(0.0248 -> 0.0246): what is left is the abstraction's own loss, which a responder that sees more (made hands,
+dead cards) exploits. The bounds still grow by about 10% per round, so the true values are higher.
+
+```sh
+cfr_razz_full solve --minutes 110 --out razz.mccfr                       # v2, ~2.7B iterations on 2 cores
+cfr_razz_full br --strategy razz.mccfr                                   # lower bound on the exploitability
+cfr_razz_full br --abstraction v1 --br-abstraction v2 --strategy old.mccfr
+cfr_razz_full compare --strategy razz.mccfr --vs old.mccfr --vs-abstraction v1
+```
+
 ### Strategy viewer
 
 `cfr_razz_full export --strategy razz.mccfr --out razz_third_street.json` writes the third-street strategy

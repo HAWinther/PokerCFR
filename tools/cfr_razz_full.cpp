@@ -12,7 +12,7 @@
 //   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
 //   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
 //
-// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v1|v2 [--buckets N]
+// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1 (default v2) [--buckets N]
 //               --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin
 // Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise. Amounts are in small bets.
 #include <algorithm>
@@ -337,7 +337,7 @@ int main(int argc, char ** argv) {
                  "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for tools/viewer/razz_explorer.html)\n"
                  "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
-                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v1|v2 [--buckets N]\n"
+                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1 (default v2) [--buckets N]\n"
                  "              --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin\n"
                  "Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise; streets separated by |\n";
     return 1;
@@ -353,7 +353,7 @@ int main(int argc, char ** argv) {
     params.cap = std::stoi(get(opt, "cap", "4"));
     const auto equity4 = RAZZ::EquityTable4v2::LoadOrCompute(get(opt, "equity4", "data/razz4_equity.bin"));
     const auto late = RAZZ::LateEquityTable::LoadOrCompute(get(opt, "late-equity", "data/razz_late_equity.bin"));
-    auto abstraction = RAZZ::RazzAbstraction::named(get(opt, "abstraction", "v1"));
+    auto abstraction = RAZZ::RazzAbstraction::named(get(opt, "abstraction", "v2"));
     if(opt.count("buckets")) abstraction.buckets4 = std::stoi(get(opt, "buckets", "20"));
     Game game(params, equity4, late, abstraction);
     Solver solver(game);
@@ -401,7 +401,7 @@ int main(int argc, char ** argv) {
     else if(cmd == "compare") {
       // Head-to-head; the other strategy may use another abstraction (--vs-abstraction)
       solver.load(file);
-      auto other_ab = RAZZ::RazzAbstraction::named(get(opt, "vs-abstraction", get(opt, "abstraction", "v1")));
+      auto other_ab = RAZZ::RazzAbstraction::named(get(opt, "vs-abstraction", get(opt, "abstraction", "v2")));
       Game other_game(params, equity4, late, other_ab);
       Solver other(other_game);
       other.load(get(opt, "vs", ""));
@@ -421,7 +421,7 @@ int main(int argc, char ** argv) {
       // Monte Carlo best response (policy iteration; BestResponse.h): a lower bound on the exploitability.
       // --br-abstraction: the information the best response uses (default: the strategy's own abstraction)
       solver.load(file);
-      auto br_ab = RAZZ::RazzAbstraction::named(get(opt, "br-abstraction", get(opt, "abstraction", "v1")));
+      auto br_ab = RAZZ::RazzAbstraction::named(get(opt, "br-abstraction", get(opt, "abstraction", "v2")));
       Game br_game(params, equity4, late, br_ab);
       const bool same = br_game.name() == game.name();
       const int rounds = std::stoi(get(opt, "rounds", "3"));
