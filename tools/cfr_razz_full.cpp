@@ -3,7 +3,8 @@
 //   cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]
 //                          [--prune-after 5000000] [--prune-threshold -300] [--report-deals 1000000] [--minutes M]
 //   cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]
-//   cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--deals 20000000]
+//   cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--vs-abstraction v2] [--deals 20000000]
+//   cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]
 //   cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp]
 //                          [--line "i C c | b c"]   (with --up "2 5 7" --opp-up "K 9 Q" for later streets; 7th: --down A34)
 //   cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)
@@ -11,7 +12,7 @@
 //   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
 //   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
 //
-// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --buckets 20
+// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v1|v2 [--buckets N]
 //               --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin
 // Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise. Amounts are in small bets.
 #include <algorithm>
@@ -31,6 +32,7 @@
 
 #include "MCCFR.h"
 #include "RazzFullMCCFR.h"
+#include "BestResponse.h"
 
 using RAZZ::RANK_CHARS;
 using Game = RAZZ::RazzFullGame;
@@ -277,8 +279,9 @@ namespace {
       std::ofstream m(dir + "/manifest.json");
       m << "{\"format\":1,\"game\":\"" << g.name() << "\",\"iterations\":" << solver.iterations()
         << ",\"params\":{\"ante\":" << P.ante << ",\"bring_in\":" << P.bring_in << ",\"small_bet\":" << P.small_bet << ",\"big_bet\":" << P.big_bet << ",\"cap\":" << P.cap << "}"
-        << ",\"layout\":{\"n3\":" << L.n3 << ",\"nl\":" << L.nl << ",\"lines3\":" << L.lines3 << ",\"size3\":" << L.size3 << ",\"size4\":" << L.size4
-        << ",\"size_late\":" << L.size_late << ",\"buckets4\":" << L.buckets4 << ",\"late_buckets\":" << Game::LATE_BUCKETS
+        << ",\"layout\":{\"n3\":" << L.n3 << ",\"nl\":" << L.nl << ",\"lines3\":" << L.lines3 << ",\"start\":[" << L.start[3] << "," << L.start[4] << ","
+        << L.start[5] << "," << L.start[6] << "," << L.start[7] << "," << L.start[8] << "],\"buckets4\":" << g.abstraction().buckets4
+        << ",\"late_buckets\":" << g.abstraction().late_buckets << ",\"late_features\":" << (g.abstraction().late_features ? "true" : "false")
         << ",\"board_classes\":" << Game::BOARD_CLASSES << ",\"pot_levels\":" << Game::POT_LEVELS << "}"
         << ",\"graphs\":{\"third\":" << graph_json(g.graph(3)) << ",\"later\":" << graph_json(g.graph(4)) << "}}\n";
     }
@@ -303,9 +306,8 @@ namespace {
       bl[(st - 5) * NO * NB + o * NB + b] = uint8_t(g.late_bucket(st, int(o), int(b)));
     write_bytes(dir + "/late.bin", bl);
     // Strategy per street
-    const size_t starts[6] = {0, L.size3, L.size3 + L.size4, L.size3 + L.size4 + L.size_late, L.size3 + L.size4 + 2 * L.size_late, L.size3 + L.size4 + 3 * L.size_late};
     for(int st = 3; st <= 7; st++) {
-      const size_t begin = starts[st - 3], end = starts[st - 2];
+      const size_t begin = L.start[st], end = L.start[st + 1];
       const auto & gr = g.graph(st);
       const size_t nn = gr.nodes.size();
       std::vector<uint8_t> b((end - begin) * 3, 0);
@@ -327,14 +329,15 @@ int main(int argc, char ** argv) {
                  "  cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]\n"
                  "                         [--prune-after 5000000] [--prune-threshold -300] [--report-deals 1000000] [--minutes M]\n"
                  "  cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]\n"
-                 "  cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--deals 20000000]\n"
+                 "  cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--vs-abstraction v2] [--deals 20000000]\n"
+                 "  cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]\n"
                  "  cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp] [--line \"i C c | b c\"]\n"
                  "                         later streets: --up \"2 5 7\" --opp-up \"K 9 Q\"; seventh street: --down A34\n"
                  "  cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)\n"
                  "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for tools/viewer/razz_explorer.html)\n"
                  "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
-                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --buckets 20\n"
+                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v1|v2 [--buckets N]\n"
                  "              --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin\n"
                  "Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise; streets separated by |\n";
     return 1;
@@ -350,7 +353,9 @@ int main(int argc, char ** argv) {
     params.cap = std::stoi(get(opt, "cap", "4"));
     const auto equity4 = RAZZ::EquityTable4v2::LoadOrCompute(get(opt, "equity4", "data/razz4_equity.bin"));
     const auto late = RAZZ::LateEquityTable::LoadOrCompute(get(opt, "late-equity", "data/razz_late_equity.bin"));
-    Game game(params, equity4, late, std::stoi(get(opt, "buckets", "20")));
+    auto abstraction = RAZZ::RazzAbstraction::named(get(opt, "abstraction", "v1"));
+    if(opt.count("buckets")) abstraction.buckets4 = std::stoi(get(opt, "buckets", "20"));
+    Game game(params, equity4, late, abstraction);
     Solver solver(game);
     const int threads = std::stoi(get(opt, "threads", "0"));
     const std::string file = get(opt, cmd == "solve" ? "out" : "strategy", "razz.mccfr");
@@ -394,15 +399,51 @@ int main(int argc, char ** argv) {
                 << " (a lower bound: the best responses are trained by sampling and use the same card abstraction)\n";
     }
     else if(cmd == "compare") {
+      // Head-to-head; the other strategy may use another abstraction (--vs-abstraction)
       solver.load(file);
-      Solver other(game);
+      auto other_ab = RAZZ::RazzAbstraction::named(get(opt, "vs-abstraction", get(opt, "abstraction", "v1")));
+      Game other_game(params, equity4, late, other_ab);
+      Solver other(other_game);
       other.load(get(opt, "vs", ""));
+      const bool same = other_game.name() == game.name();
+      using SP = MCCFR::StatePolicies<Game>;
+      SP::Policy mine = [&](const Game::State & s, int na, double * out) { solver.average_strategy(game.infoset(s), na, out); };
+      SP::Policy theirs = [&](const Game::State & s, int na, double * out) { other.average_strategy(same ? other_game.infoset(s) : other_game.infoset_fresh(s), na, out); };
       const int64_t deals = std::stoll(get(opt, "deals", "20000000"));
-      auto [a, ea] = Solver::evaluate(game, solver, other, deals, threads, 11, true);   // file as P0
-      auto [b, eb] = Solver::evaluate(game, other, solver, deals, threads, 11, true);   // file as P1
+      auto [a, ea] = SP::evaluate(game, mine, theirs, deals, threads, 11);   // file as P0
+      auto [b, eb] = SP::evaluate(game, theirs, mine, deals, threads, 11);   // file as P1
       const double gain = 0.5 * (a - b);
-      std::cout << file << " (" << solver.iterations() << " iterations) vs " << get(opt, "vs", "") << " (" << other.iterations() << " iterations):\n"
+      std::cout << file << " (" << game.abstraction().describe() << ", " << solver.iterations() << " iterations) vs " << get(opt, "vs", "")
+                << " (" << other_ab.describe() << ", " << other.iterations() << " iterations):\n"
                 << "  " << (gain >= 0 ? "+" : "") << fmt(gain, 4) << " +- " << fmt(0.5 * std::sqrt(ea * ea + eb * eb), 4) << " small bets per hand for " << file << "\n";
+    }
+    else if(cmd == "br") {
+      // Monte Carlo best response (policy iteration; BestResponse.h): a lower bound on the exploitability.
+      // --br-abstraction: the information the best response uses (default: the strategy's own abstraction)
+      solver.load(file);
+      auto br_ab = RAZZ::RazzAbstraction::named(get(opt, "br-abstraction", get(opt, "abstraction", "v1")));
+      Game br_game(params, equity4, late, br_ab);
+      const bool same = br_game.name() == game.name();
+      const int rounds = std::stoi(get(opt, "rounds", "3"));
+      const int64_t samples = std::stoll(get(opt, "samples", "50000000")), eval_deals = std::stoll(get(opt, "eval-deals", "20000000"));
+      using SP = MCCFR::StatePolicies<Game>;
+      SP::Policy sigma = [&](const Game::State & s, int na, double * out) { solver.average_strategy(game.infoset(s), na, out); };
+      std::cout << game.name() << ", " << solver.iterations() << " iterations\n  best response with " << br_ab.describe() << ": "
+                << rounds << " rounds of " << samples << " sampled hands, gains measured on " << eval_deals << " fresh hands\n" << std::flush;
+      double total = 0, total_err2 = 0;
+      for(int pl = 0; pl < 2; pl++) {
+        MCCFR::MonteCarloBR<Game> mc(game, pl, sigma, [&](const Game::State & s) { return same ? br_game.infoset(s) : br_game.infoset_fresh(s); }, br_game.num_infosets(), 3);
+        mc.z = std::stod(get(opt, "z", "2"));
+        MCCFR::MonteCarloBR<Game>::Round r;
+        for(int k = 0; k < rounds; k++) {
+          const auto t0 = std::chrono::steady_clock::now();
+          r = mc.round(samples, eval_deals, threads, uint64_t(100 * pl + k + 1));
+          std::cout << "  best response as player " << pl << ", round " << k + 1 << ": gain " << fmt(r.gain, 4) << " +- " << fmt(r.gain_error, 4)
+                    << " small bets/hand (" << r.deviations << " information sets changed, " << fmt(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), 0) << " s)\n" << std::flush;
+        }
+        total += r.gain / 2; total_err2 += r.gain_error * r.gain_error / 4;
+      }
+      std::cout << "  exploitability >= " << fmt(total, 4) << " +- " << fmt(std::sqrt(total_err2), 4) << " small bets per hand\n";
     }
     else if(cmd == "export") {
       solver.load(file);
@@ -458,7 +499,7 @@ int main(int argc, char ** argv) {
         std::cout << "Total after " << hand << " hands: " << (total >= 0 ? "+" : "") << fmt(total) << " for " << (cmd == "play" ? "you" : "P0") << "\n";
       }
     }
-    else throw std::runtime_error("Unknown command " + cmd + " (solve, evaluate, compare, query, export, export-explorer, play or selfplay)");
+    else throw std::runtime_error("Unknown command " + cmd + " (solve, evaluate, br, compare, query, export, export-explorer, play or selfplay)");
   } catch(std::exception & e) {
     std::cerr << "Error: " << e.what() << "\n";
     return 1;

@@ -36,7 +36,17 @@ const RazzEngine = (() => {
     const L = M.layout, P = M.params, G = { 3: M.graphs.third, later: M.graphs.later };
     const graph = st => st === 3 ? G[3] : G.later;
     const NO = 5 * 169, NB = 4 * 169;
-    const starts = { 3: 0, 4: L.size3, 5: L.size3 + L.size4, 6: L.size3 + L.size4 + L.size_late, 7: L.size3 + L.size4 + 2 * L.size_late };
+    // first information set of each street (older exports give the sizes of the v1 layout instead)
+    const st0 = L.start || [0, L.size3, L.size3 + L.size4, L.size3 + L.size4 + L.size_late, L.size3 + L.size4 + 2 * L.size_late];
+    const starts = { 3: st0[0], 4: st0[1], 5: st0[2], 6: st0[3], 7: st0[4] };
+    const nfeatures = street => L.late_features && street < 7 ? 6 : 1;
+    // v2 features on 5th/6th street: made low (5 different ranks) x dead outs (ranks A-8 you lack, showing on the opponent's board: 0, 1, 2+)
+    function lateFeature(own, opp) {
+      let distinct = 0, dead = 0;
+      for (let r = 0; r < 13; r++) distinct += own[r] > 0;
+      for (let r = 0; r <= 7; r++) if (!own[r]) dead += opp[r];
+      return (distinct >= 5 ? 3 : 0) + Math.min(dead, 2);
+    }
     const S = { 3: bins.s3, 4: bins.s4, 5: bins.s5, 6: bins.s6, 7: bins.s7 };
     const betSize = st => st <= 4 ? P.small_bet : P.big_bet;
 
@@ -93,9 +103,11 @@ const RazzEngine = (() => {
         return (((key * 2 + ibi) * L.lines3 + s.line3) * 2 + ifirst) * L.nl + s.node;
       }
       const nup = upcards(s.street), myUps = mine.slice(0, nup), opUps = theirs.slice(0, nup);
-      const so = shape(counts([...hidden, ...myUps]), 5), sb = shape(counts(opUps), 4);
+      const own = counts([...hidden, ...myUps]), opp = counts(opUps);
+      const so = shape(own, 5), sb = shape(opp, 4);
       const bucket = bins.late[(s.street - 5) * NO * NB + so * NB + sb];
-      const key = (bucket * 14 + bc14(myUps)) * 14 + bc14(opUps);
+      const F = nfeatures(s.street), feat = F > 1 ? lateFeature(own, opp) : 0;
+      const key = ((bucket * F + feat) * 14 + bc14(myUps)) * 14 + bc14(opUps);
       const init = s.initiative < 0 ? 0 : (s.initiative === pl ? 1 : 2);
       return (((key * 7 + potLevel(s.streetStart)) * 3 + init) * 2 + ifirst) * L.nl + s.node;
     }

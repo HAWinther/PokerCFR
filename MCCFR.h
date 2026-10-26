@@ -105,6 +105,11 @@ namespace MCCFR {
         if(total > 0) for(int a = 0; a < na; a++) s[a] = strategy_sum[infoset * na_max + a].load(std::memory_order_relaxed) / total;
         return s;
       }
+      void average_strategy(size_t infoset, int na, double * out) const {
+        double total = 0;
+        for(int a = 0; a < na; a++) total += (out[a] = strategy_sum[infoset * na_max + a].load(std::memory_order_relaxed));
+        for(int a = 0; a < na; a++) out[a] = total > 0 ? out[a] / total : 1.0 / na;
+      }
       // How often an information set has been averaged (0 = never reached by the opponent sampling)
       double visits(size_t infoset) const {
         double total = 0;

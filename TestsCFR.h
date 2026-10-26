@@ -16,6 +16,7 @@
 #include "MCCFRToyGames.h"
 #include "RazzMCCFR.h"
 #include "RazzFullMCCFR.h"
+#include "BestResponse.h"
 
 namespace TESTS {
   namespace CFRTests {
@@ -215,6 +216,27 @@ namespace TESTS {
       // Every card is different
       std::array<int, 52> seen{};
       for(auto c : s.card) Check(seen[c]++ == 0, "full razz test deck");
+      // Abstraction v2: valid information sets; the same states give the same v1 betting; the features
+      {
+        G g2(p, eq4, late, RAZZ::RazzAbstraction::v2());
+        Check(g2.name() != g.name() and g2.num_infosets() > g.num_infosets(), "full razz v2 layout");
+        std::mt19937_64 r2(8);
+        for(int i = 0; i < 20000; i++) {
+          auto a = g2.deal(r2);
+          while(not g2.is_terminal(a)) {
+            Check(g2.infoset(a) < g2.num_infosets(), "full razz v2 infoset index out of range");
+            Check(g2.infoset(a) == g2.infoset_fresh(a), "full razz v2: cached and fresh information sets differ");
+            g2.apply(a, int(r2() % uint64_t(g2.num_actions(a))));
+          }
+        }
+        std::array<uint8_t, 13> own{}, opp{};
+        for(int r : {0, 1, 2, 3, 12}) own[r]++;   // A234K: made
+        opp[4] = 1; opp[10] = 1;                    // a 5 (an out) and a J showing
+        Check(G::late_feature(own, opp) == 3 + 1, "full razz v2 feature: made, one dead out");
+        own = {}; for(int r : {0, 1, 12, 12, 11}) own[r]++;   // A2KKQ: drawing
+        opp = {}; opp[2] = 2; opp[3] = 1;                       // two 3s and a 4 showing
+        Check(G::late_feature(own, opp) == 0 + 2, "full razz v2 feature: drawing, two or more dead outs");
+      }
       // A short solve, and save/load
       MCCFR::Solver<G> solver(g);
       solver.prune_after = 20000;
@@ -225,6 +247,73 @@ namespace TESTS {
       loaded.load(path);
       std::remove(path.c_str());
       Check(loaded.iterations() == solver.iterations(), "full razz save/load");
+    }
+
+    // Exact best-response gain against `sigma` for `br` in a small game whose deals can be listed (each with
+    // probability 1 / deals.size()): policy iteration with exact counterfactual action values.
+    template<class G>
+    double ExactBestResponseGain(const G & g, const std::vector<typename G::State> & deals, const MCCFR::Solver<G> & sigma, int br) {
+      using State = typename G::State;
+      std::vector<int> dev(g.num_infosets(), -1);
+      auto probs = [&](const State & s, int na) {
+        std::vector<double> p = sigma.average_strategy(g.infoset(s), na);
+        if(g.current_player(s) == br and dev[g.infoset(s)] >= 0) { std::fill(p.begin(), p.end(), 0.0); p[dev[g.infoset(s)]] = 1; }
+        return p;
+      };
+      std::function<double(const State &)> value = [&](const State & s) -> double {
+        if(g.is_terminal(s)) return g.utility(s, br);
+        const int na = g.num_actions(s);
+        const auto p = probs(s, na);
+        double v = 0;
+        for(int a = 0; a < na; a++) if(p[a] > 0) { State c = s; g.apply(c, a); v += p[a] * value(c); }
+        return v;
+      };
+      auto total = [&]() { double v = 0; for(auto & d : deals) v += value(d); return v / double(deals.size()); };
+      const double base = total();
+      for(int round = 0; round < 50; round++) {
+        std::vector<double> adv(g.num_infosets() * 3, 0.0);
+        std::function<void(const State &, double)> walk = [&](const State & s, double reach) {
+          if(g.is_terminal(s)) return;
+          const int na = g.num_actions(s);
+          const auto p = probs(s, na);
+          if(g.current_player(s) == br) {
+            std::vector<double> q(na);
+            double vbase = 0;
+            for(int a = 0; a < na; a++) { State c = s; g.apply(c, a); q[a] = value(c); vbase += p[a] * q[a]; }
+            for(int a = 0; a < na; a++) adv[g.infoset(s) * 3 + a] += reach * (q[a] - vbase);
+            for(int a = 0; a < na; a++) { State c = s; g.apply(c, a); walk(c, reach); }   // counterfactual: every own action
+          } else for(int a = 0; a < na; a++) if(p[a] > 0) { State c = s; g.apply(c, a); walk(c, reach * p[a]); }
+        };
+        for(auto & d : deals) walk(d, 1.0);
+        bool changed = false;
+        for(size_t I = 0; I < g.num_infosets(); I++) {
+          int best = -1; double bv = 1e-12;
+          for(int a = 0; a < 3; a++) if(adv[I * 3 + a] > bv) { bv = adv[I * 3 + a]; best = a; }
+          if(best >= 0 and best != dev[I]) { dev[I] = best; changed = true; }
+        }
+        if(not changed) break;
+      }
+      return total() - base;
+    }
+
+    // The Monte Carlo best response gets close to the exact best response (Leduc), and never above it
+    inline void TestMonteCarloBestResponse() {
+      using G = MCCFR::LeducStateGame;
+      G g;
+      MCCFR::Solver<G> s(g);
+      s.iterate(200000, 1, 9);
+      std::vector<G::State> deals;
+      for(int a = 0; a < 6; a++) for(int b = 0; b < 6; b++) for(int c = 0; c < 6; c++) if(a != b and a != c and b != c) deals.push_back(G::State{{a, b, c}, "", ""});
+      for(int br = 0; br < 2; br++) {
+        const double exact = ExactBestResponseGain(g, deals, s, br);
+        auto sigma = [&](const G::State & st, int na, double * out) { auto p = s.average_strategy(g.infoset(st), na); std::copy(p.begin(), p.end(), out); };
+        MCCFR::MonteCarloBR<G> mc(g, br, sigma, [&](const G::State & st) { return g.infoset(st); }, g.num_infosets(), 3);
+        MCCFR::MonteCarloBR<G>::Round r;
+        for(int k = 0; k < 3; k++) r = mc.round(1000000, 400000, 2, 10 + k);
+        Check(exact > 0.01, "Leduc exact best-response gain " + std::to_string(exact));
+        Check(r.gain > 0.6 * exact and r.gain < exact + 4 * r.gain_error + 1e-3,
+              "Monte Carlo best response (player " + std::to_string(br) + ") gains " + std::to_string(r.gain) + " +- " + std::to_string(r.gain_error) + ", exact " + std::to_string(exact));
+      }
     }
 
     inline void RunCFRTests() {
@@ -245,6 +334,8 @@ namespace TESTS {
       std::cout << "MCCFR: pruning passed\n";
       TestRazzFull();
       std::cout << "MCCFR: full razz passed\n";
+      TestMonteCarloBestResponse();
+      std::cout << "Monte Carlo best response passed\n";
     }
   }
 }

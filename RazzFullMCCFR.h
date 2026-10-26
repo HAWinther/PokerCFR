@@ -164,6 +164,34 @@ namespace RAZZ {
     }
   };
 
+  //=====================================================================================
+  // The card abstraction of fourth to seventh street
+  //   v1: 20 fourth-street buckets; 16 late-street buckets
+  //   v2: 30 / 24 buckets, and on fifth and sixth street two more features of your hand:
+  //       made - you already have five different ranks (a made low) or not (still drawing);
+  //       dead - how many of the cards you could improve with (ranks A-8 you do not hold) show on the
+  //              opponent's board: 0, 1, 2 or more.
+  //=====================================================================================
+  struct RazzAbstraction {
+    int buckets4 = 20, late_buckets = 16;
+    bool late_features = false;
+    static RazzAbstraction v1() { return {}; }
+    static RazzAbstraction v2() { return {30, 24, true}; }
+    static RazzAbstraction named(const std::string & n) {
+      if(n == "v1") return v1();
+      if(n == "v2") return v2();
+      throw std::runtime_error("Unknown abstraction " + n + " (v1 or v2)");
+    }
+    std::string describe() const {
+      std::ostringstream s;
+      if(not late_features) s << "abstraction v1 (" << buckets4 << "/" << late_buckets << " buckets)";
+      else s << "abstraction v2 (" << buckets4 << "/" << late_buckets << " buckets, made/dead-cards features)";
+      return s.str();
+    }
+    // Number of hand features on a late street (1 = none)
+    int features(int street) const { return late_features and street < 7 ? 6 : 1; }
+  };
+
   class RazzFullGame {
     public:
       struct State {
@@ -182,10 +210,10 @@ namespace RAZZ {
         uint32_t card_key[2] = {0, 0};   // per player, the card part of the information set on this street
       };
 
-      static constexpr int LATE_BUCKETS = 16, BOARD_CLASSES = 14, POT_LEVELS = 7;
+      static constexpr int BOARD_CLASSES = 14, POT_LEVELS = 7;
 
-      RazzFullGame(const RazzFullParams & params, const EquityTable4v2 & equity4, const LateEquityTable & late, int equity_buckets4 = 20)
-        : p(params), E4(equity4), EL(late), nbuckets4(equity_buckets4) {
+      RazzFullGame(const RazzFullParams & params, const EquityTable4v2 & equity4, const LateEquityTable & late, RazzAbstraction abstraction = RazzAbstraction::v1())
+        : p(params), E4(equity4), EL(late), ab(abstraction), nbuckets4(abstraction.buckets4) {
         third = StreetGraph::Build(true, p.cap);
         later = StreetGraph::Build(false, p.cap);
         n3 = third.nodes.size();
@@ -195,15 +223,20 @@ namespace RAZZ {
         for(int a = 0; a < NRANKS; a++) for(int b = a; b < NRANKS; b++) pair_index[a][b] = pair_index[b][a] = k++;
         size3 = size_t(91) * 13 * 13 * 2 * n3;
         size4 = size_t(nbuckets4) * 26 * 26 * 2 * lines3 * 2 * nl;
-        size_late = size_t(LATE_BUCKETS) * BOARD_CLASSES * BOARD_CLASSES * POT_LEVELS * 3 * 2 * nl;
+        start_of[3] = 0;
+        start_of[4] = size3;
+        start_of[5] = size3 + size4;
+        for(int st = 5; st <= 7; st++)
+          start_of[st + 1] = start_of[st] + size_t(ab.late_buckets) * ab.features(st) * BOARD_CLASSES * BOARD_CLASSES * POT_LEVELS * 3 * 2 * nl;
       }
 
       std::string name() const {
         std::ostringstream s;
-        s << "Razz, all streets, heads-up limit (" << p.describe_full() << "), abstraction v1 (" << nbuckets4 << "/" << LATE_BUCKETS << " buckets)";
+        s << "Razz, all streets, heads-up limit (" << p.describe_full() << "), " << ab.describe();
         return s.str();
       }
-      size_t num_infosets() const { return size3 + size4 + 3 * size_late; }
+      size_t num_infosets() const { return start_of[8]; }
+      const RazzAbstraction & abstraction() const { return ab; }
       int max_actions() const { return 3; }
       const RazzFullParams & params() const { return p; }
       const StreetGraph & graph(int street) const { return street == 3 ? third : later; }
@@ -266,7 +299,8 @@ namespace RAZZ {
             for(int k = 0; k < known; k++) own[rank(mine[k])]++;
             for(int k = 2; k < 2 + nup; k++) board[rank(theirs[k])]++;
             const int bucket = late_bucket(s.street, LowShape::shape(own, 5), LowShape::shape(board, 4));
-            s.card_key[pl] = uint32_t((bucket * BOARD_CLASSES + board_class14(mine, nup)) * BOARD_CLASSES + board_class14(theirs, nup));
+            const int feature = ab.features(s.street) > 1 ? late_feature(own, board) : 0;
+            s.card_key[pl] = uint32_t(((bucket * ab.features(s.street) + feature) * BOARD_CLASSES + board_class14(mine, nup)) * BOARD_CLASSES + board_class14(theirs, nup));
           }
         }
       }
@@ -325,7 +359,18 @@ namespace RAZZ {
         if(s.street == 4) return size3 + (((key * 2 + i_brought_in) * lines3 + size_t(s.line3)) * 2 + i_first) * nl + size_t(s.node);
         const int initiative = s.initiative < 0 ? 0 : (s.initiative == pl ? 1 : 2);
         const size_t idx = (((key * POT_LEVELS + pot_level(s.street_start)) * 3 + initiative) * 2 + i_first) * nl + size_t(s.node);
-        return size3 + size4 + size_t(s.street - 5) * size_late + idx;
+        return start_of[s.street] + idx;
+      }
+
+      // The information set computed from the cards (for states advanced by another abstraction of the same game)
+      size_t infoset_fresh(State s) const { update_card_keys(s); return infoset(s); }
+
+      // v2 hand features on fifth and sixth street: made (5 different ranks) x dead outs (0, 1, 2+) -> 0..5
+      static int late_feature(const std::array<uint8_t, NRANKS> & own, const std::array<uint8_t, NRANKS> & opp_board) {
+        int distinct = 0, dead = 0;
+        for(int r = 0; r < NRANKS; r++) distinct += own[r] > 0;
+        for(int r = 0; r <= 7; r++) if(not own[r]) dead += opp_board[r];
+        return (distinct >= 5 ? 3 : 0) + std::min(dead, 2);
       }
 
       // A board of upcards (indices 2 .. 2+nup-1 of a player's cards): group of the highest card x paired -> 0..13
@@ -365,8 +410,8 @@ namespace RAZZ {
       }
 
       // The layout of the information-set numbers (for exporting the strategy, e.g. to the strategy explorer)
-      struct Layout { size_t n3, nl, lines3, size3, size4, size_late; int buckets4; };
-      Layout layout() const { return {n3, nl, lines3, size3, size4, size_late, nbuckets4}; }
+      struct Layout { size_t n3, nl, lines3; std::array<size_t, 9> start; };   // start[street]: first information set of the street; start[8] = total
+      Layout layout() const { return {n3, nl, lines3, start_of}; }
       const EquityTable4v2 & equity4() const { return E4; }
       const LateEquityTable & late_equity() const { return EL; }
       int bucket4(const std::array<int, NRANKS> & own4, const std::array<int, NRANKS> & opp2) const {
@@ -375,16 +420,18 @@ namespace RAZZ {
       }
       int late_bucket(int street, int own_shape, int board_shape) const {
         const float e = EL(street, own_shape, board_shape);
-        return std::min(LATE_BUCKETS - 1, std::max(0, int(e * float(LATE_BUCKETS))));
+        return std::min(ab.late_buckets - 1, std::max(0, int(e * float(ab.late_buckets))));
       }
 
     private:
       RazzFullParams p;
       const EquityTable4v2 & E4;
       const LateEquityTable & EL;
+      RazzAbstraction ab;
       int nbuckets4;
       StreetGraph third, later;
-      size_t n3 = 0, nl = 0, lines3 = 0, size3 = 0, size4 = 0, size_late = 0;
+      size_t n3 = 0, nl = 0, lines3 = 0, size3 = 0, size4 = 0;
+      std::array<size_t, 9> start_of{};
       int pair_index[NRANKS][NRANKS];
   };
 }
