@@ -198,6 +198,23 @@ upcards (yours vs the opponent's, coloured by the mix at the chosen decision) pi
 91 down-card pairs shows each hand's raise/call/fold frequencies, how often the hand gets to that decision,
 and the numbers for one hand on hover or tap. Red = complete/bet/raise, green = bring-in/call/check, blue = fold.
 
+### Hand explorer
+
+Follow a hand from third street to the end, with both ranges updating:
+
+```sh
+cfr_razz_full export-explorer --strategy razz.mccfr --dir razz_explorer
+python3 tools/viewer/build_explorer.py razz_explorer razz_explorer.html   # one self-contained page, ~4 MB
+```
+
+Open `razz_explorer.html` in a browser. Deal the upcards street by street (or pick random ones), choose each
+action, and the grid shows the acting player's down cards: fill height = how likely each pair still is
+(Bayes: card removal by the visible upcards x the probability of every action that player took), colours =
+what the strategy does with it now. On seventh street each cell averages over the third down card. The page
+reimplements the game's information sets in JavaScript (checked against 29,673 C++ test states); it ignores
+card removal between the two players' hidden cards. Lines the strategy never plays are flagged, and the range
+then shows the hands least unlikely to take them.
+
 `--line` gives the betting on the earlier streets (complete lines, separated by `|`); the query prints your
 strategy at every decision of the current street. Stakes: `--ante`, `--bring-in-amount`, `--small-bet`,
 `--big-bet`, `--cap`. A strategy file is refused for other stakes or abstraction.

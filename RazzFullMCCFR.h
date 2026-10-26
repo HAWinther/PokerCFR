@@ -257,8 +257,7 @@ namespace RAZZ {
             std::array<int, NRANKS> own{}, opp{};
             for(int k = 0; k < 4; k++) own[rank(mine[k])]++;
             opp[rank(theirs[2])]++; opp[rank(theirs[3])]++;
-            const float e = E4(EquityTable4v2::index4(own), EquityTable4v2::index2(opp));
-            const int bucket = std::min(nbuckets4 - 1, std::max(0, int(e * float(nbuckets4))));
+            const int bucket = bucket4(own, opp);
             s.card_key[pl] = uint32_t((bucket * 26 + RazzThirdFourthGame::board_class(rank(mine[2]), rank(mine[3]))) * 26
                                       + RazzThirdFourthGame::board_class(rank(theirs[2]), rank(theirs[3])));
           } else if(s.street <= 7) {
@@ -266,8 +265,7 @@ namespace RAZZ {
             std::array<uint8_t, NRANKS> own{}, board{};
             for(int k = 0; k < known; k++) own[rank(mine[k])]++;
             for(int k = 2; k < 2 + nup; k++) board[rank(theirs[k])]++;
-            const float e = EL(s.street, LowShape::shape(own, 5), LowShape::shape(board, 4));
-            const int bucket = std::min(LATE_BUCKETS - 1, std::max(0, int(e * float(LATE_BUCKETS))));
+            const int bucket = late_bucket(s.street, LowShape::shape(own, 5), LowShape::shape(board, 4));
             s.card_key[pl] = uint32_t((bucket * BOARD_CLASSES + board_class14(mine, nup)) * BOARD_CLASSES + board_class14(theirs, nup));
           }
         }
@@ -364,6 +362,20 @@ namespace RAZZ {
         const long long k0 = key(0), k1 = key(1);
         if(k0 != k1) return k0 < k1 ? 0 : 1;
         return 1 - s.bring_in;
+      }
+
+      // The layout of the information-set numbers (for exporting the strategy, e.g. to the strategy explorer)
+      struct Layout { size_t n3, nl, lines3, size3, size4, size_late; int buckets4; };
+      Layout layout() const { return {n3, nl, lines3, size3, size4, size_late, nbuckets4}; }
+      const EquityTable4v2 & equity4() const { return E4; }
+      const LateEquityTable & late_equity() const { return EL; }
+      int bucket4(const std::array<int, NRANKS> & own4, const std::array<int, NRANKS> & opp2) const {
+        const float e = E4(EquityTable4v2::index4(own4), EquityTable4v2::index2(opp2));
+        return std::min(nbuckets4 - 1, std::max(0, int(e * float(nbuckets4))));
+      }
+      int late_bucket(int street, int own_shape, int board_shape) const {
+        const float e = EL(street, own_shape, board_shape);
+        return std::min(LATE_BUCKETS - 1, std::max(0, int(e * float(LATE_BUCKETS))));
       }
 
     private:

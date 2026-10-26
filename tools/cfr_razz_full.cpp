@@ -7,6 +7,7 @@
 //   cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp]
 //                          [--line "i C c | b c"]   (with --up "2 5 7" --opp-up "K 9 Q" for later streets; 7th: --down A34)
 //   cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)
+//   cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for tools/viewer/razz_explorer.html)
 //   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
 //   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
 //
@@ -17,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iomanip>
@@ -238,6 +240,85 @@ namespace {
     }
     out << "}}\n";
   }
+
+  // Everything the strategy explorer (tools/viewer/razz_explorer.html) needs to follow a hand street by street:
+  // the betting graphs, the information-set layout, the card-abstraction tables and the average strategy.
+  //   manifest.json  game, stakes, graphs, layout
+  //   bucket4.bin    uint8 [i4 * 91 + i2]: fourth-street bucket; i4 / i2 number the sorted 4 / 2 rank multisets
+  //                  in lexicographic order (2 ranks: the usual pair order a <= b)
+  //   late.bin       uint8 [(street - 5) * 845 * 676 + own_shape * 676 + board_shape]: 5th-7th street bucket
+  //   s3.bin .. s7.bin  uint8, 3 per information set of that street: the action probabilities x 250
+  //                  (255 in the first byte: never visited in training)
+  void write_bytes(const std::string & path, const std::vector<uint8_t> & b) {
+    std::ofstream out(path, std::ios::binary);
+    if(not out) throw std::runtime_error("Cannot write " + path);
+    out.write(reinterpret_cast<const char *>(b.data()), std::streamsize(b.size()));
+  }
+  void export_explorer(const Game & g, const Solver & solver, const std::string & dir) {
+    std::filesystem::create_directories(dir);
+    const auto L = g.layout();
+    const auto & P = g.params();
+    // Graphs
+    auto graph_json = [](const RAZZ::StreetGraph & gr) {
+      std::ostringstream o;
+      o << "{\"nodes\":[";
+      for(size_t n = 0; n < gr.nodes.size(); n++) {
+        o << (n ? "," : "") << "{\"actor\":" << gr.nodes[n].actor << ",\"actions\":\"" << gr.nodes[n].actions << "\",\"seq\":\"" << gr.sequence[n] << "\",\"next\":[";
+        for(size_t k = 0; k < gr.nodes[n].next.size(); k++) o << (k ? "," : "") << gr.nodes[n].next[k];
+        o << "]}";
+      }
+      o << "],\"lines\":{";
+      bool first = true;
+      for(auto & [seq, id] : gr.line_id) { o << (first ? "" : ",") << "\"" << seq << "\":" << id; first = false; }
+      o << "}}";
+      return o.str();
+    };
+    {
+      std::ofstream m(dir + "/manifest.json");
+      m << "{\"format\":1,\"game\":\"" << g.name() << "\",\"iterations\":" << solver.iterations()
+        << ",\"params\":{\"ante\":" << P.ante << ",\"bring_in\":" << P.bring_in << ",\"small_bet\":" << P.small_bet << ",\"big_bet\":" << P.big_bet << ",\"cap\":" << P.cap << "}"
+        << ",\"layout\":{\"n3\":" << L.n3 << ",\"nl\":" << L.nl << ",\"lines3\":" << L.lines3 << ",\"size3\":" << L.size3 << ",\"size4\":" << L.size4
+        << ",\"size_late\":" << L.size_late << ",\"buckets4\":" << L.buckets4 << ",\"late_buckets\":" << Game::LATE_BUCKETS
+        << ",\"board_classes\":" << Game::BOARD_CLASSES << ",\"pot_levels\":" << Game::POT_LEVELS << "}"
+        << ",\"graphs\":{\"third\":" << graph_json(g.graph(3)) << ",\"later\":" << graph_json(g.graph(4)) << "}}\n";
+    }
+    // Fourth-street buckets
+    std::vector<std::array<int, 13>> m4, m2;
+    std::function<void(std::vector<int> &, int, int, std::vector<std::array<int, 13>> &)> multisets = [&](std::vector<int> & cur, int from, int k, std::vector<std::array<int, 13>> & out) {
+      if(int(cur.size()) == k) { std::array<int, 13> c{}; for(int r : cur) c[r]++; out.push_back(c); return; }
+      for(int r = from; r < 13; r++) {
+        if(std::count(cur.begin(), cur.end(), r) >= 4) continue;
+        cur.push_back(r); multisets(cur, r, k, out); cur.pop_back();
+      }
+    };
+    { std::vector<int> cur; multisets(cur, 0, 4, m4); }
+    { std::vector<int> cur; multisets(cur, 0, 2, m2); }
+    std::vector<uint8_t> b4(m4.size() * m2.size());
+    for(size_t i = 0; i < m4.size(); i++) for(size_t j = 0; j < m2.size(); j++) b4[i * m2.size() + j] = uint8_t(g.bucket4(m4[i], m2[j]));
+    write_bytes(dir + "/bucket4.bin", b4);
+    // Late-street buckets
+    const size_t NO = RAZZ::LowShape::NOWN, NB = RAZZ::LowShape::NBOARD;
+    std::vector<uint8_t> bl(3 * NO * NB);
+    for(int st = 5; st <= 7; st++) for(size_t o = 0; o < NO; o++) for(size_t b = 0; b < NB; b++)
+      bl[(st - 5) * NO * NB + o * NB + b] = uint8_t(g.late_bucket(st, int(o), int(b)));
+    write_bytes(dir + "/late.bin", bl);
+    // Strategy per street
+    const size_t starts[6] = {0, L.size3, L.size3 + L.size4, L.size3 + L.size4 + L.size_late, L.size3 + L.size4 + 2 * L.size_late, L.size3 + L.size4 + 3 * L.size_late};
+    for(int st = 3; st <= 7; st++) {
+      const size_t begin = starts[st - 3], end = starts[st - 2];
+      const auto & gr = g.graph(st);
+      const size_t nn = gr.nodes.size();
+      std::vector<uint8_t> b((end - begin) * 3, 0);
+      for(size_t I = begin; I < end; I++) {
+        const int na = int(gr.nodes[(I - begin) % nn].actions.size());
+        uint8_t * out = &b[(I - begin) * 3];
+        if(solver.visits(I) == 0) { out[0] = 255; continue; }
+        const auto p = solver.average_strategy(I, na);
+        for(int a = 0; a < na; a++) out[a] = uint8_t(std::lround(250 * p[a]));
+      }
+      write_bytes(dir + "/s" + std::to_string(st) + ".bin", b);
+    }
+  }
 }
 
 int main(int argc, char ** argv) {
@@ -250,6 +331,7 @@ int main(int argc, char ** argv) {
                  "  cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp] [--line \"i C c | b c\"]\n"
                  "                         later streets: --up \"2 5 7\" --opp-up \"K 9 Q\"; seventh street: --down A34\n"
                  "  cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)\n"
+                 "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for tools/viewer/razz_explorer.html)\n"
                  "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --buckets 20\n"
@@ -330,6 +412,12 @@ int main(int argc, char ** argv) {
       export_third(game, solver, out);
       std::cout << "Wrote the third-street strategy to " << out_path << " (open it in tools/viewer/razz_viewer.html)\n";
     }
+    else if(cmd == "export-explorer") {
+      solver.load(file);
+      const std::string dir = get(opt, "dir", "razz_explorer");
+      export_explorer(game, solver, dir);
+      std::cout << "Wrote the strategy explorer data to " << dir << "/ (open tools/viewer/razz_explorer.html)\n";
+    }
     else if(cmd == "query") {
       solver.load(file);
       for(const char * k : {"down", "up", "opp-up"}) if(not opt.count(k)) throw std::runtime_error(std::string("query needs --") + k);
@@ -370,7 +458,7 @@ int main(int argc, char ** argv) {
         std::cout << "Total after " << hand << " hands: " << (total >= 0 ? "+" : "") << fmt(total) << " for " << (cmd == "play" ? "you" : "P0") << "\n";
       }
     }
-    else throw std::runtime_error("Unknown command " + cmd + " (solve, evaluate, compare, query, export, play or selfplay)");
+    else throw std::runtime_error("Unknown command " + cmd + " (solve, evaluate, compare, query, export, export-explorer, play or selfplay)");
   } catch(std::exception & e) {
     std::cerr << "Error: " << e.what() << "\n";
     return 1;
