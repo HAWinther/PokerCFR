@@ -66,19 +66,44 @@ namespace MCCFR {
       float prune_threshold = -300.0f;
       double prune_probability = 0.95;
 
+      // Linear-CFR-style discounting (as in Pluribus): while iterations() <= discount_until, every
+      // discount_interval iterations all regrets and strategy sums are multiplied by k/(k+1), k = the number of
+      // intervals so far. Early, poor iterations then count less. Disabled while discount_interval <= 0.
+      int64_t discount_interval = 0;
+      int64_t discount_until = 0;
+
       // Runs n iterations (each: one deal, both players traverse) on `threads` threads
       void iterate(int64_t n, int threads = 0, uint64_t seed = 0) {
-        run_threads(threads, [&](int t, int nthreads) {
-          std::mt19937_64 rng(seed_for(seed, t));
-          for(int64_t k = t; k < n; k += nthreads) {
-            const int64_t it = ++iteration;
-            for(int player = 0; player < 2; player++) {
-              State s = g.deal(rng);
-              const bool prune = prune_after >= 0 and it > prune_after and double(rng() >> 11) * 0x1.0p-53 < prune_probability;
-              traverse(s, player, rng, it, nullptr, prune);
+        while(n > 0) {
+          int64_t chunk = n;
+          const int64_t now = iteration.load();
+          const bool discounting = discount_interval > 0 and now < discount_until;
+          if(discounting) chunk = std::min(chunk, (now / discount_interval + 1) * discount_interval - now);
+          run_threads(threads, [&](int t, int nthreads) {
+            std::mt19937_64 rng(seed_for(seed + uint64_t(now), t));
+            for(int64_t k = t; k < chunk; k += nthreads) {
+              const int64_t it = ++iteration;
+              for(int player = 0; player < 2; player++) {
+                State s = g.deal(rng);
+                const bool prune = prune_after >= 0 and it > prune_after and double(rng() >> 11) * 0x1.0p-53 < prune_probability;
+                traverse(s, player, rng, it, nullptr, prune);
+              }
             }
+          });
+          n -= chunk;
+          const int64_t after = iteration.load();
+          if(discounting and after % discount_interval == 0 and after <= discount_until) {
+            const int64_t k = after / discount_interval;
+            const float f = float(double(k) / double(k + 1));
+            run_threads(threads, [&](int t, int nthreads) {
+              const size_t total = n_infosets * na_max;
+              for(size_t i = size_t(t); i < total; i += size_t(nthreads)) {
+                regret[i].store(regret[i].load(std::memory_order_relaxed) * f, std::memory_order_relaxed);
+                strategy_sum[i].store(strategy_sum[i].load(std::memory_order_relaxed) * f, std::memory_order_relaxed);
+              }
+            });
           }
-        });
+        }
       }
 
       // Trains this solver as a best response for `player` against `opponent`'s (fixed) average strategy

@@ -172,22 +172,31 @@ namespace RAZZ {
   //       dead - how many of the cards you could improve with (ranks A-8 you do not hold) show on the
   //              opponent's board: 0, 1, 2 or more.
   //=====================================================================================
+  //   v3: v2 with 32 buckets on fifth and sixth street, and on seventh street your exact low class instead of an
+  //       equity bucket (made lows: the highest two cards; four-card lows: the highest card; 56 classes), with
+  //       the opponent's four upcards as (different ranks, highest-card group).
   struct RazzAbstraction {
     int buckets4 = 20, late_buckets = 16;
     bool late_features = false;
+    bool classes7 = false;
     static RazzAbstraction v1() { return {}; }
-    static RazzAbstraction v2() { return {30, 24, true}; }
+    static RazzAbstraction v2() { return {30, 24, true, false}; }
+    static RazzAbstraction v3() { return {30, 32, true, true}; }
     static RazzAbstraction named(const std::string & n) {
       if(n == "v1") return v1();
       if(n == "v2") return v2();
-      throw std::runtime_error("Unknown abstraction " + n + " (v1 or v2)");
+      if(n == "v3") return v3();
+      throw std::runtime_error("Unknown abstraction " + n + " (v1, v2 or v3)");
     }
     std::string describe() const {
       std::ostringstream s;
       if(not late_features) s << "abstraction v1 (" << buckets4 << "/" << late_buckets << " buckets)";
-      else s << "abstraction v2 (" << buckets4 << "/" << late_buckets << " buckets, made/dead-cards features)";
+      else if(not classes7) s << "abstraction v2 (" << buckets4 << "/" << late_buckets << " buckets, made/dead-cards features)";
+      else s << "abstraction v3 (" << buckets4 << "/" << late_buckets << " buckets, made/dead-cards features, seventh-street low classes)";
       return s.str();
     }
+    // Number of card keys on seventh street with classes7
+    static constexpr int CLASSES7 = 56, BOARDS7 = 21;
     // Number of hand features on a late street (1 = none)
     int features(int street) const { return late_features and street < 7 ? 6 : 1; }
   };
@@ -226,8 +235,11 @@ namespace RAZZ {
         start_of[3] = 0;
         start_of[4] = size3;
         start_of[5] = size3 + size4;
-        for(int st = 5; st <= 7; st++)
-          start_of[st + 1] = start_of[st] + size_t(ab.late_buckets) * ab.features(st) * BOARD_CLASSES * BOARD_CLASSES * POT_LEVELS * 3 * 2 * nl;
+        for(int st = 5; st <= 7; st++) {
+          const size_t keys = st == 7 and ab.classes7 ? size_t(RazzAbstraction::CLASSES7) * RazzAbstraction::BOARDS7 * BOARD_CLASSES
+                                                      : size_t(ab.late_buckets) * ab.features(st) * BOARD_CLASSES * BOARD_CLASSES;
+          start_of[st + 1] = start_of[st] + keys * POT_LEVELS * 3 * 2 * nl;
+        }
       }
 
       std::string name() const {
@@ -298,6 +310,10 @@ namespace RAZZ {
             std::array<uint8_t, NRANKS> own{}, board{};
             for(int k = 0; k < known; k++) own[rank(mine[k])]++;
             for(int k = 2; k < 2 + nup; k++) board[rank(theirs[k])]++;
+            if(s.street == 7 and ab.classes7) {
+              s.card_key[pl] = uint32_t((low_class7(own) * RazzAbstraction::BOARDS7 + board7(board)) * BOARD_CLASSES + board_class14(mine, nup));
+              continue;
+            }
             const int bucket = late_bucket(s.street, LowShape::shape(own, 5), LowShape::shape(board, 4));
             const int feature = ab.features(s.street) > 1 ? late_feature(own, board) : 0;
             s.card_key[pl] = uint32_t(((bucket * ab.features(s.street) + feature) * BOARD_CLASSES + board_class14(mine, nup)) * BOARD_CLASSES + board_class14(theirs, nup));
@@ -371,6 +387,23 @@ namespace RAZZ {
         for(int r = 0; r < NRANKS; r++) distinct += own[r] > 0;
         for(int r = 0; r <= 7; r++) if(not own[r]) dead += opp_board[r];
         return (distinct >= 5 ? 3 : 0) + std::min(dead, 2);
+      }
+
+      // v3, seventh street: your low class (0..55). Made lows (5 different ranks): the 5th and 4th lowest ranks
+      // (45 classes); four different ranks: the 4th lowest (10); fewer: 1 class.
+      static int low_class7(const std::array<uint8_t, NRANKS> & own) {
+        int d[NRANKS], n = 0;
+        for(int r = 0; r < NRANKS; r++) if(own[r]) d[n++] = r;
+        if(n >= 5) { const int hi = d[4], sec = d[3]; return (hi - 4) * (hi - 3) / 2 + (sec - 3); }
+        if(n == 4) return 45 + (d[3] - 3);
+        return 55;
+      }
+      // v3, seventh street: the opponent's four upcards: different ranks (4, 3, 2 or fewer) x highest-card group
+      static int board7(const std::array<uint8_t, NRANKS> & board) {
+        static const int group[13] = {0, 0, 0, 0, 0, 1, 2, 3, 4, 4, 5, 5, 6};
+        int n = 0, hi = 0;
+        for(int r = 0; r < NRANKS; r++) if(board[r]) { n++; hi = r; }
+        return (n >= 4 ? 0 : n == 3 ? 1 : 2) * 7 + group[hi];
       }
 
       // A board of upcards (indices 2 .. 2+nup-1 of a player's cards): group of the highest card x paired -> 0..13

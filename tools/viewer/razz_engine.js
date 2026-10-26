@@ -41,6 +41,17 @@ const RazzEngine = (() => {
     const starts = { 3: st0[0], 4: st0[1], 5: st0[2], 6: st0[3], 7: st0[4] };
     const nfeatures = street => L.late_features && street < 7 ? 6 : 1;
     // v2 features on 5th/6th street: made low (5 different ranks) x dead outs (ranks A-8 you lack, showing on the opponent's board: 0, 1, 2+)
+    // v3 seventh street: your low class (made: 5th and 4th lowest ranks; four ranks: the 4th lowest) and the opponent's board
+    function lowClass7(own) {
+      const d = []; for (let r = 0; r < 13; r++) if (own[r]) d.push(r);
+      if (d.length >= 5) { const hi = d[4], sec = d[3]; return (hi - 4) * (hi - 3) / 2 + (sec - 3); }
+      if (d.length === 4) return 45 + (d[3] - 3);
+      return 55;
+    }
+    function board7(board) {
+      let n = 0, hi = 0; for (let r = 0; r < 13; r++) if (board[r]) { n++; hi = r; }
+      return (n >= 4 ? 0 : n === 3 ? 1 : 2) * 7 + GROUP[hi];
+    }
     function lateFeature(own, opp) {
       let distinct = 0, dead = 0;
       for (let r = 0; r < 13; r++) distinct += own[r] > 0;
@@ -104,6 +115,11 @@ const RazzEngine = (() => {
       }
       const nup = upcards(s.street), myUps = mine.slice(0, nup), opUps = theirs.slice(0, nup);
       const own = counts([...hidden, ...myUps]), opp = counts(opUps);
+      const init0 = s.initiative < 0 ? 0 : (s.initiative === pl ? 1 : 2);
+      if (s.street === 7 && L.classes7) {
+        const key7 = (lowClass7(own) * 21 + board7(opp)) * 14 + bc14(myUps);
+        return (((key7 * 7 + potLevel(s.streetStart)) * 3 + init0) * 2 + ifirst) * L.nl + s.node;
+      }
       const so = shape(own, 5), sb = shape(opp, 4);
       const bucket = bins.late[(s.street - 5) * NO * NB + so * NB + sb];
       const F = nfeatures(s.street), feat = F > 1 ? lateFeature(own, opp) : 0;

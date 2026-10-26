@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
+#include <set>
 #include <string>
 
 #include "CFR.h"
@@ -217,8 +218,8 @@ namespace TESTS {
       std::array<int, 52> seen{};
       for(auto c : s.card) Check(seen[c]++ == 0, "full razz test deck");
       // Abstraction v2: valid information sets; the same states give the same v1 betting; the features
-      {
-        G g2(p, eq4, late, RAZZ::RazzAbstraction::v2());
+      for(auto ab : {RAZZ::RazzAbstraction::v2(), RAZZ::RazzAbstraction::v3()}) {
+        G g2(p, eq4, late, ab);
         Check(g2.name() != g.name() and g2.num_infosets() > g.num_infosets(), "full razz v2 layout");
         std::mt19937_64 r2(8);
         for(int i = 0; i < 20000; i++) {
@@ -236,6 +237,15 @@ namespace TESTS {
         own = {}; for(int r : {0, 1, 12, 12, 11}) own[r]++;   // A2KKQ: drawing
         opp = {}; opp[2] = 2; opp[3] = 1;                       // two 3s and a 4 showing
         Check(G::late_feature(own, opp) == 0 + 2, "full razz v2 feature: drawing, two or more dead outs");
+      }
+      // v3 seventh-street low classes: 5-4-3-2-A is class 0, K-Q-J-T-9 is 44; all classes distinct and in range
+      {
+        auto cls = [](std::initializer_list<int> ranks) { std::array<uint8_t, 13> c{}; for(int r : ranks) c[r]++; return G::low_class7(c); };
+        Check(cls({0, 1, 2, 3, 4, 12, 12}) == 0 and cls({8, 9, 10, 11, 12, 12, 12}) == 44 and cls({0, 1, 2, 12, 12, 12, 0}) == 45 + 9
+              and cls({0, 0, 1, 1, 2, 2, 0}) == 55, "full razz v3 seventh-street classes");
+        std::set<int> seen;
+        for(int hi = 4; hi < 13; hi++) for(int sec = 3; sec < hi; sec++) { std::array<uint8_t, 13> c{}; c[0] = c[1] = c[2] = 1; c[sec] = 1; c[hi] = 1; if(sec > 2) seen.insert(G::low_class7(c)); }
+        Check(seen.size() == 45 and *seen.rbegin() == 44, "full razz v3: made-low classes");
       }
       // A short solve, and save/load
       MCCFR::Solver<G> solver(g);

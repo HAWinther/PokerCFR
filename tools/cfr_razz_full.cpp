@@ -1,7 +1,7 @@
 // cfr_razz_full: heads-up limit razz, betting on every street (3rd to 7th), solved with Monte Carlo CFR.
 //
 //   cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]
-//                          [--prune-after 5000000] [--prune-threshold -300] [--report-deals 1000000] [--minutes M]
+//                          [--prune-after 5000000] [--prune-threshold -300] [--discount-interval 0 --discount-until 0] [--report-deals 1000000] [--minutes M]
 //   cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]
 //   cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--vs-abstraction v2] [--deals 20000000]
 //   cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]
@@ -12,7 +12,7 @@
 //   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
 //   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
 //
-// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1 (default v2) [--buckets N]
+// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]
 //               --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin
 // Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise. Amounts are in small bets.
 #include <algorithm>
@@ -281,7 +281,7 @@ namespace {
         << ",\"params\":{\"ante\":" << P.ante << ",\"bring_in\":" << P.bring_in << ",\"small_bet\":" << P.small_bet << ",\"big_bet\":" << P.big_bet << ",\"cap\":" << P.cap << "}"
         << ",\"layout\":{\"n3\":" << L.n3 << ",\"nl\":" << L.nl << ",\"lines3\":" << L.lines3 << ",\"start\":[" << L.start[3] << "," << L.start[4] << ","
         << L.start[5] << "," << L.start[6] << "," << L.start[7] << "," << L.start[8] << "],\"buckets4\":" << g.abstraction().buckets4
-        << ",\"late_buckets\":" << g.abstraction().late_buckets << ",\"late_features\":" << (g.abstraction().late_features ? "true" : "false")
+        << ",\"late_buckets\":" << g.abstraction().late_buckets << ",\"late_features\":" << (g.abstraction().late_features ? "true" : "false") << ",\"classes7\":" << (g.abstraction().classes7 ? "true" : "false")
         << ",\"board_classes\":" << Game::BOARD_CLASSES << ",\"pot_levels\":" << Game::POT_LEVELS << "}"
         << ",\"graphs\":{\"third\":" << graph_json(g.graph(3)) << ",\"later\":" << graph_json(g.graph(4)) << "}}\n";
     }
@@ -327,7 +327,7 @@ int main(int argc, char ** argv) {
   if(argc < 2) {
     std::cerr << "Usage:\n"
                  "  cfr_razz_full solve    [--iterations 100000000] [--out razz.mccfr] [--resume] [--report 10000000] [--threads T]\n"
-                 "                         [--prune-after 5000000] [--prune-threshold -300] [--report-deals 1000000] [--minutes M]\n"
+                 "                         [--prune-after 5000000] [--prune-threshold -300] [--discount-interval 0 --discount-until 0] [--report-deals 1000000] [--minutes M]\n"
                  "  cfr_razz_full evaluate [--strategy razz.mccfr] [--br-iterations 20000000] [--deals 20000000]\n"
                  "  cfr_razz_full compare  --strategy a.mccfr --vs b.mccfr [--vs-abstraction v2] [--deals 20000000]\n"
                  "  cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]\n"
@@ -337,7 +337,7 @@ int main(int argc, char ** argv) {
                  "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for tools/viewer/razz_explorer.html)\n"
                  "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
-                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1 (default v2) [--buckets N]\n"
+                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]\n"
                  "              --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin\n"
                  "Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise; streets separated by |\n";
     return 1;
@@ -366,6 +366,8 @@ int main(int argc, char ** argv) {
       const int64_t report = std::stoll(get(opt, "report", "10000000"));
       solver.prune_after = std::stoll(get(opt, "prune-after", "5000000"));
       solver.prune_threshold = std::stof(get(opt, "prune-threshold", "-300"));
+      solver.discount_interval = std::stoll(get(opt, "discount-interval", "0"));
+      solver.discount_until = std::stoll(get(opt, "discount-until", "0"));
       std::cout << game.name() << ": " << game.num_infosets() << " information sets\n";
       const int64_t report_deals = std::stoll(get(opt, "report-deals", "1000000"));
       const double max_minutes = std::stod(get(opt, "minutes", "0"));   // stop after this much training time (0: no limit)
@@ -431,9 +433,23 @@ int main(int argc, char ** argv) {
       std::cout << game.name() << ", " << solver.iterations() << " iterations\n  best response with " << br_ab.describe() << ": "
                 << rounds << " rounds of " << samples << " sampled hands, gains measured on " << eval_deals << " fresh hands\n" << std::flush;
       double total = 0, total_err2 = 0;
+      std::vector<double> breakdown(45, 0.0);
       for(int pl = 0; pl < 2; pl++) {
         MCCFR::MonteCarloBR<Game> mc(game, pl, sigma, [&](const Game::State & s) { return same ? br_game.infoset(s) : br_game.infoset_fresh(s); }, br_game.num_infosets(), 3);
         mc.z = std::stod(get(opt, "z", "2"));
+        // Where the gain comes from: street x your low cards (A-8, different ranks) x what the responder does instead
+        mc.num_categories = 5 * 3 * 3;
+        mc.category = [&](const Game::State & s, int a) {
+          const int pl = game.current_player(s), known = std::min<int>(s.street, 7);
+          std::array<int, 13> c{};
+          for(int k = 0; k < known; k++) c[s.card[7 * pl + k] % 13]++;
+          int lows = 0;
+          for(int r = 0; r <= 7; r++) lows += c[r] > 0;
+          const int type = lows >= 5 ? 0 : lows == 4 ? 1 : 2;
+          const char ch = game.action_char(s, a);
+          const int kind = (ch == 'C' or ch == 'b' or ch == 'r') ? 0 : ch == 'f' ? 2 : 1;
+          return ((s.street - 3) * 3 + type) * 3 + kind;
+        };
         MCCFR::MonteCarloBR<Game>::Round r;
         for(int k = 0; k < rounds; k++) {
           const auto t0 = std::chrono::steady_clock::now();
@@ -442,8 +458,21 @@ int main(int argc, char ** argv) {
                     << " small bets/hand (" << r.deviations << " information sets changed, " << fmt(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), 0) << " s)\n" << std::flush;
         }
         total += r.gain / 2; total_err2 += r.gain_error * r.gain_error / 4;
+        for(size_t c = 0; c < r.by_category.size(); c++) breakdown[c] += r.by_category[c] / 2;
       }
       std::cout << "  exploitability >= " << fmt(total, 4) << " +- " << fmt(std::sqrt(total_err2), 4) << " small bets per hand\n";
+      // Breakdown (average of the two seats, last round)
+      std::vector<int> order(45);
+      for(int k = 0; k < 45; k++) order[k] = k;
+      std::sort(order.begin(), order.end(), [&](int x, int y) { return breakdown[x] > breakdown[y]; });
+      static const char * TYPE[3] = {"made low (5+ cards A-8)", "4 low cards", "3 or fewer low cards"};
+      static const char * KIND[3] = {"bets/raises instead", "checks/calls instead", "folds instead"};
+      std::cout << "  where the gain comes from (street, the responder's hand, what it does differently):\n";
+      for(int k : order) {
+        if(breakdown[k] < 0.02 * total) break;
+        std::cout << "    " << std::setw(6) << fmt(breakdown[k], 4) << "  " << std::setw(3) << fmt(100 * breakdown[k] / total, 0) << "%  "
+                  << STREET_NAMES[3 + k / 9] << ", " << TYPE[(k / 3) % 3] << ", " << KIND[k % 3] << "\n";
+      }
     }
     else if(cmd == "export") {
       solver.load(file);

@@ -99,7 +99,14 @@ namespace MCCFR {
       double z = 2.0;                 // deviate only where an action is better by more than z standard errors
       int64_t min_visits = 30;        // ... and the information set was seen at least this often
 
-      struct Round { int64_t samples = 0; size_t deviations = 0, changed = 0; double gain = 0, gain_error = 0; };
+      // Optional breakdown of the gain: category(state, action pi takes there) -> 0 .. num_categories-1
+      std::function<int(const State &, int)> category;
+      int num_categories = 0;
+
+      struct Round {
+        int64_t samples = 0; size_t deviations = 0, changed = 0; double gain = 0, gain_error = 0;
+        std::vector<double> by_category;   // the gain split by category (sums to `gain`), with `category` set
+      };
 
       // player: the best-responding player; sigma: the fixed strategy (both players' decisions);
       // infoset / num_infosets: the responder's information sets
@@ -150,12 +157,15 @@ namespace MCCFR {
         std::mutex m;
         double s = 0, s2 = 0;
         const Policy pi2 = policy();
+        r.by_category.assign(size_t(std::max(0, num_categories)), 0.0);
         SP::run_threads(threads, [&](int t, int nt) {
           std::mt19937_64 rng(seed * 0x2545F4914F6CDD1Dull + uint64_t(t) * 1299709 + 5);
           double a = 0, a2 = 0;
-          for(int64_t k = t; k < eval_deals; k += nt) { const double x = gain_sample(g.deal(rng), pi2, rng); a += x; a2 += x * x; }
+          std::vector<double> cat(r.by_category.size(), 0.0);
+          for(int64_t k = t; k < eval_deals; k += nt) { const double x = gain_sample(g.deal(rng), pi2, rng, cat.empty() ? nullptr : cat.data()); a += x; a2 += x * x; }
           std::lock_guard<std::mutex> lock(m);
           s += a; s2 += a2;
+          for(size_t c = 0; c < cat.size(); c++) r.by_category[c] += cat[c] / double(eval_deals);
         });
         r.gain = s / double(eval_deals);
         r.gain_error = std::sqrt(std::max(0.0, s2 / double(eval_deals) - r.gain * r.gain) / double(eval_deals));
@@ -168,7 +178,7 @@ namespace MCCFR {
         while(not x.compare_exchange_weak(old, old + v, std::memory_order_relaxed)) {}
       }
       // One sample of V(pi) - V(sigma) (see round)
-      double gain_sample(State s, const Policy & pi, std::mt19937_64 & rng) const {
+      double gain_sample(State s, const Policy & pi, std::mt19937_64 & rng, double * cat = nullptr) const {
         double sp[8], ss[8], q[8], total = 0;
         while(not g.is_terminal(s)) {
           const int pl = g.current_player(s), na = g.num_actions(s);
@@ -187,7 +197,10 @@ namespace MCCFR {
                 const double u = SP::playout(g, c, sig, sig, r);
                 q[a] = br == 0 ? u : -u;
               }
-              for(int a = 0; a < na; a++) total += (sp[a] - ss[a]) * q[a];
+              double term = 0;
+              for(int a = 0; a < na; a++) term += (sp[a] - ss[a]) * q[a];
+              total += term;
+              if(cat and category) cat[category(s, int(std::max_element(sp, sp + na) - sp))] += term;
             }
             g.apply(s, SP::sample(sp, na, SP::uniform(rng)));
           } else {
