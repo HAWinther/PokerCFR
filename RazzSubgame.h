@@ -126,12 +126,17 @@ namespace RAZZ {
       }
 
       // CFR+ (alternating updates, linear averaging)
+      // Discounted CFR (alpha 1.5, beta 0, gamma 2; Brown & Sandholm 2019) instead of CFR+: converges faster here
+      bool dcfr = true;
+
       void solve(int iterations) {
-        for(int it = 1; it <= iterations; it++, ++done)
+        for(int it = 1; it <= iterations; it++, ++done) {
           for(int p = 0; p < 2; p++) {
             std::vector<double> mine(hands[p].size(), 1.0), theirs(hands[1 - p].size(), 1.0);
             cfr(0, p, mine, theirs, double(done + 1));
           }
+          if(dcfr) discount(double(done + 1));
+        }
       }
       int iterations() const { return done; }
 
@@ -214,6 +219,10 @@ namespace RAZZ {
           for(auto & x : out) x *= u;
         }
       }
+      void discount(double t) {
+        const double pos = std::pow(t, 1.5) / (std::pow(t, 1.5) + 1);
+        for(auto & R : regret) for(auto & r : R) r *= r > 0 ? pos : 0.5;
+      }
       void strategy_now(int t, int h, double * out) const {
         const auto & n = tree[size_t(t)];
         const int na = int(n.actions.size());
@@ -240,8 +249,8 @@ namespace RAZZ {
           }
           for(size_t h = 0; h < nh; h++) for(int a = 0; a < na; a++) {
             auto & r = regret[size_t(t)][h * na + a];
-            r = std::max(0.0, r + cv[a][h] - v[h]);
-            sum[size_t(t)][h * na + a] += weight * mine[h] * sigma[h * na + a];
+            r = dcfr ? r + cv[a][h] - v[h] : std::max(0.0, r + cv[a][h] - v[h]);
+            sum[size_t(t)][h * na + a] += (dcfr ? weight * weight : weight) * mine[h] * sigma[h * na + a];
           }
           return v;
         }

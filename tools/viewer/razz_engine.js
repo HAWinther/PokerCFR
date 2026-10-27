@@ -258,8 +258,8 @@ const RazzEngine = (() => {
         }
         const R = regret[t], S = sum[t];
         for (let h = 0; h < nh; h++) for (let a = 0; a < na; a++) {
-          R[h * na + a] = Math.max(0, R[h * na + a] + cv[a][h] - v[h]);
-          S[h * na + a] += weight * mine[h] * sigma[h * na + a];
+          R[h * na + a] += cv[a][h] - v[h];                          // Discounted CFR (see discount)
+          S[h * na + a] += weight * weight * mine[h] * sigma[h * na + a];
         }
         return v;
       }
@@ -277,32 +277,242 @@ const RazzEngine = (() => {
     return {
       hands, tree,
       solve(iterations) {
-        for (let it = 0; it < iterations; it++, done++)
+        for (let it = 0; it < iterations; it++, done++) {
           for (let p = 0; p < 2; p++) cfr(0, p, new Float64Array(hands[p].length).fill(1), new Float64Array(hands[1 - p].length).fill(1), done + 1);
+          discount(regret, done + 1);
+        }
       },
       get iterations() { return done; },
-      // average strategy of player pl holding the three hidden ranks at a seventh-street graph node (null: not in the range)
-      strategy(pl, graphNode, hidden) {
-        const t = byGraph.get(graphNode); if (t === undefined || tree[t].actor !== pl) return null;
-        const k = index[pl].get([...hidden].sort((a, b) => a - b).join(",")); if (k === undefined) return null;
-        const na = tree[t].actions.length, S = sum[t]; let s = 0; const out = [];
-        for (let a = 0; a < na; a++) s += S[k * na + a];
-        for (let a = 0; a < na; a++) out.push(s > 0 ? S[k * na + a] / s : 1 / na);
-        return out;
+      // What a lookup needs (plain data: can be sent from a worker)
+      exportSolution() {
+        return { kind: 7, tree: tree.map(t => ({ actor: t.actor, graphNode: t.graphNode, actions: t.actions, child: t.child })),
+          hands: hands.map(hs => hs.map(h => h.r)), sum };
       },
     };
   }
-  // Likelihood of each down pair (91) of each player from their actions on 3rd to 6th street under the
-  // blueprint: decisions = [{s: state before the action, pl, ch}]
-  function pairLikelihoods(E, decisions, floor = 1e-6) {
+  // Discounted CFR (alpha 1.5, beta 0; Brown & Sandholm 2019): converges about 3x faster than CFR+ here
+  function discount(regret, t) {
+    const pos = Math.pow(t, 1.5) / (Math.pow(t, 1.5) + 1);
+    for (const R of regret) if (R) for (let k = 0; k < R.length; k++) R[k] *= R[k] > 0 ? pos : 0.5;
+  }
+  const averageOf = (S, k, na) => { let s = 0; const out = []; for (let a = 0; a < na; a++) s += S[k * na + a]; for (let a = 0; a < na; a++) out.push(s > 0 ? S[k * na + a] / s : 1 / na); return out; };
+  // A solved subgame (from exportSolution) as a lookup:
+  //   seventh street: strategy(pl, path, hidden) with path = the actions so far on seventh street
+  //   sixth street:   the same with path = the actions since sixth street started (both streets)
+  // hidden = [down, down] (6th) or [down, down, seventh card] (7th). Returns probabilities, or null.
+  function solution(sol) {
+    const tree = sol.tree;
+    const walk = path => {
+      let t = 0;
+      for (const ch of path) {
+        const n = tree[t]; if (!n.actions) return -1;
+        const a = n.actions.indexOf(ch); if (a < 0) return -1;
+        t = n.child[a];
+        if (tree[t].chance) t = tree[t].child[0];
+      }
+      return t;
+    };
+    const idx = [new Map(), new Map()], idx6 = [new Map(), new Map()];
+    if (sol.kind === 7) sol.hands.forEach((hs, p) => hs.forEach((r, k) => idx[p].set(r.join(","), k)));
+    else {
+      sol.pairs.forEach((ps, p) => ps.forEach((q, k) => idx6[p].set(q.join(","), k)));
+      sol.hands7.forEach((hs, p) => hs.forEach((h, k) => idx[p].set(sol.pairs[p][h[0]].join(",") + "|" + h[1], k)));
+    }
+    return {
+      kind: sol.kind,
+      strategy(pl, path, hidden) {
+        const t = walk(path); if (t < 0 || tree[t].actor !== pl) return null;
+        let k;
+        if (sol.kind === 7) k = idx[pl].get([...hidden].sort((a, b) => a - b).join(","));
+        else if (tree[t].street === 6) k = idx6[pl].get([Math.min(hidden[0], hidden[1]), Math.max(hidden[0], hidden[1])].join(","));
+        else k = idx[pl].get([Math.min(hidden[0], hidden[1]), Math.max(hidden[0], hidden[1])].join(",") + "|" + hidden[2]);
+        if (k === undefined) return null;
+        return averageOf(sol.sum[t], k, tree[t].actions.length);
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------------------------------------------------
+  // Sixth and seventh street solved on the fly (a port of RazzSubgame6.h, checked against it). spot: {ups (after
+  // sixth street's card), contribution, first}; L: the blueprint likelihoods of each player's 91 down pairs from
+  // 3rd to 5th street. On seventh street a hand is (down pair, seventh card): perfect recall.
+  function SixthStreet(later, params, spot, L, minWeight = 1e-9, include = [[], []]) {
+    const fall = (n, t) => { if (n < t) return 0; let w = 1; for (let i = 0; i < t; i++) w *= n - i; return w; };
+    const n = new Array(13).fill(4);
+    for (const u of spot.ups) for (const r of u) n[r]--;
+    // multisets of three ranks
+    const ms = [], msId = new Map();
+    for (let a = 0; a < 13; a++) for (let b = a; b < 13; b++) for (let c = b; c < 13; c++) {
+      const cnt = new Array(13).fill(0); cnt[a]++; cnt[b]++; cnt[c]++;
+      let ok = true; for (let r = 0; r < 13; r++) ok = ok && cnt[r] <= n[r];
+      if (!ok) continue;
+      msId.set(a * 169 + b * 13 + c, ms.length); ms.push(cnt);
+    }
+    const pairs = [[], []], hands7 = [[], []], lows = [[], []];
+    for (let p = 0; p < 2; p++) {
+      const keep = new Set((include[p] || []).map(r => [Math.min(r[0], r[1]), Math.max(r[0], r[1])].join(",")));
+      const list = []; let total = 0;
+      for (let a = 0; a < 13; a++) for (let b = a; b < 13; b++) {
+        if (n[a] < 1 + (a === b) || n[b] < 1) continue;
+        const l = L[p][pairIdx(a, b)];
+        const w = l * (a === b ? fall(n[a], 2) : fall(n[a], 1) * fall(n[b], 1));
+        if (w <= 0) continue;
+        list.push({ a, b, f: l / (a === b ? 2 : 1), w }); total += w;
+      }
+      for (const q of list) if (q.w >= minWeight * total || keep.has(q.a + "," + q.b)) pairs[p].push(q);
+      if (!pairs[p].length) throw new Error("empty range");
+      pairs[p].forEach((q, i) => { for (let c = 0; c < 13; c++) {
+        if (n[c] - (q.a === c) - (q.b === c) <= 0) continue;
+        const r3 = [q.a, q.b, c].sort((x, y) => x - y);
+        hands7[p].push({ pair: i, c, m: msId.get(r3[0] * 169 + r3[1] * 13 + r3[2]) });
+      } });
+      lows[p] = ms.map(cnt => { const rs = []; cnt.forEach((k, r) => { for (let i = 0; i < k; i++) rs.push(r); }); return lowValue([...rs, ...spot.ups[p]]); });
+    }
+    const M = ms.length, K = new Float64Array(M * M), Ksd = new Float64Array(M * M);
+    for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
+      let w = 1; for (let r = 0; r < 13 && w > 0; r++) { const t = ms[i][r] + ms[j][r]; if (t) w *= fall(n[r], t); }
+      K[i * M + j] = w;
+      const a = lows[0][i], b = lows[1][j];
+      Ksd[i * M + j] = w * (a < b ? 1 : a > b ? -1 : 0);
+    }
+    const n0 = pairs[0].length, n1 = pairs[1].length, K6 = new Float64Array(n0 * n1);
+    let Z = 0;
+    for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) {
+      const t = new Array(13).fill(0); t[pairs[0][i].a]++; t[pairs[0][i].b]++; t[pairs[1][j].a]++; t[pairs[1][j].b]++;
+      let w = 1; for (let r = 0; r < 13 && w > 0; r++) if (t[r]) w *= fall(n[r], t[r]);
+      K6[i * n1 + j] = w; Z += pairs[0][i].f * pairs[1][j].f * w;
+    }
+    const unseen = n.reduce((x, y) => x + y, 0), norm = 1 / Z, norm7 = norm / ((unseen - 4) * (unseen - 5));
+    const reach = hands7.map(hs => Int32Array.from([...new Set(hs.map(h => h.m))].sort((a, b) => a - b)));
+    // the tree: sixth street, chance (the seventh cards), seventh street
+    const tree = [];
+    const leaf = (street, folder, c0, c1) => { tree.push({ street, actor: -1, folder, c: [c0, c1] }); return tree.length - 1; };
+    function build(g, street, c0, c1) {
+      const id = tree.length; tree.push(null);
+      const nd = later.nodes[g], actor = nd.actor === 0 ? spot.first : 1 - spot.first, child = [];
+      for (let a = 0; a < nd.actions.length; a++) {
+        const ch = nd.actions[a], c = [c0, c1], top = Math.max(c0, c1);
+        if (ch === "f") { child.push(leaf(street, actor, c0, c1)); continue; }
+        if (ch === "b" || ch === "r") c[actor] = top + params.big_bet;
+        if (ch === "c") c[actor] = top;
+        if (nd.next[a] >= 0) child.push(build(nd.next[a], street, c[0], c[1]));
+        else if (street === 6) {
+          const ch6 = tree.length; tree.push({ street: 6, actor: -1, folder: -1, chance: true, c: [c[0], c[1]], child: [] });
+          tree[ch6].child.push(build(0, 7, c[0], c[1]));
+          child.push(ch6);
+        } else child.push(leaf(7, -1, c[0], c[1]));
+      }
+      tree[id] = { street, actor, graphNode: g, actions: nd.actions, child, c: [c0, c1], folder: -1 };
+      return id;
+    }
+    build(0, 6, spot.contribution, spot.contribution);
+    const nh = (p, street) => street === 6 ? pairs[p].length : hands7[p].length;
+    const regret = tree.map(t => t.actor >= 0 ? new Float64Array(nh(t.actor, t.street) * t.actions.length) : null);
+    const sum = tree.map(t => t.actor >= 0 ? new Float64Array(nh(t.actor, t.street) * t.actions.length) : null);
+    function terminal(t, p, theirs) {
+      const nd = tree[t], o = 1 - p;
+      if (nd.street === 6) {
+        const v = new Float64Array(pairs[p].length);
+        for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) {
+          const w = K6[i * n1 + j]; if (!w) continue;
+          if (p === 0) v[i] += w * pairs[1][j].f * theirs[j]; else v[j] += w * pairs[0][i].f * theirs[i];
+        }
+        const u = (nd.folder === p ? -nd.c[p] : nd.c[o]) * norm;
+        for (let i = 0; i < v.length; i++) v[i] *= u * pairs[p][i].f;
+        return v;
+      }
+      const R = new Float64Array(M), w = new Float64Array(M);
+      const ho = hands7[o];
+      for (let h = 0; h < ho.length; h++) R[ho[h].m] += pairs[o][ho[h].pair].f * theirs[h];
+      const Mx = nd.folder >= 0 ? K : Ksd, rows = reach[p], cols = reach[o];
+      // only the multisets each player can hold
+      const nr = rows.length, nc = cols.length;
+      if (p === 0) for (let a = 0; a < nr; a++) { const i = rows[a], off = i * M; let s = 0; for (let b = 0; b < nc; b++) { const j = cols[b]; s += Mx[off + j] * R[j]; } w[i] = s; }
+      else for (let b = 0; b < nc; b++) { const i = cols[b], x = R[i]; if (x === 0) continue; const off = i * M; for (let a = 0; a < nr; a++) { const j = rows[a]; w[j] += Mx[off + j] * x; } }
+      const u = nd.folder >= 0 ? (nd.folder === p ? -nd.c[p] : nd.c[o]) : (p === 0 ? 1 : -1) * nd.c[0];
+      const hp = hands7[p], v = new Float64Array(hp.length);
+      for (let h = 0; h < hp.length; h++) v[h] = u * norm7 * pairs[p][hp[h].pair].f * w[hp[h].m];
+      return v;
+    }
+    const expand = (p, r6) => { const hp = hands7[p], r7 = new Float64Array(hp.length); for (let h = 0; h < hp.length; h++) r7[h] = r6[hp[h].pair]; return r7; };
+    const collapse = (p, v7) => { const v6 = new Float64Array(pairs[p].length), hp = hands7[p]; for (let h = 0; h < hp.length; h++) v6[hp[h].pair] += v7[h]; return v6; };
+    function cfr(t, p, mine, theirs, weight) {
+      const nd = tree[t];
+      if (nd.chance) return collapse(p, cfr(nd.child[0], p, expand(p, mine), expand(1 - p, theirs), weight));
+      if (nd.actor < 0) return terminal(t, p, theirs);
+      const na = nd.actions.length, ap = nd.actor, H = nh(ap, nd.street), sigma = new Float64Array(H * na), R = regret[t];
+      for (let h = 0; h < H; h++) {
+        let s = 0; for (let a = 0; a < na; a++) s += Math.max(0, R[h * na + a]);
+        for (let a = 0; a < na; a++) sigma[h * na + a] = s > 0 ? Math.max(0, R[h * na + a]) / s : 1 / na;
+      }
+      if (ap === p) {
+        const cv = [], v = new Float64Array(H);
+        for (let a = 0; a < na; a++) {
+          const m2 = new Float64Array(H); for (let h = 0; h < H; h++) m2[h] = mine[h] * sigma[h * na + a];
+          cv.push(cfr(nd.child[a], p, m2, theirs, weight));
+          for (let h = 0; h < H; h++) v[h] += sigma[h * na + a] * cv[a][h];
+        }
+        const S = sum[t];
+        for (let h = 0; h < H; h++) for (let a = 0; a < na; a++) {
+          R[h * na + a] += cv[a][h] - v[h];
+          S[h * na + a] += weight * weight * mine[h] * sigma[h * na + a];
+        }
+        return v;
+      }
+      const v = new Float64Array(nh(p, nd.street));
+      for (let a = 0; a < na; a++) {
+        const t2 = new Float64Array(H); for (let h = 0; h < H; h++) t2[h] = theirs[h] * sigma[h * na + a];
+        const cv = cfr(nd.child[a], p, mine, t2, weight);
+        for (let h = 0; h < v.length; h++) v[h] += cv[h];
+      }
+      return v;
+    }
+    let done = 0;
+    return {
+      pairs, hands7, tree,
+      solve(iterations) {
+        for (let it = 0; it < iterations; it++, done++) {
+          for (let p = 0; p < 2; p++) cfr(0, p, new Float64Array(pairs[p].length).fill(1), new Float64Array(pairs[1 - p].length).fill(1), done + 1);
+          discount(regret, done + 1);
+        }
+      },
+      get iterations() { return done; },
+      exportSolution() {
+        return { kind: 6, tree: tree.map(t => ({ street: t.street, actor: t.actor, actions: t.actions, child: t.child, chance: !!t.chance })),
+          pairs: pairs.map(ps => ps.map(q => [q.a, q.b])), hands7: hands7.map(hs => hs.map(h => [h.pair, h.c])), sum };
+      },
+    };
+  }
+  // Likelihood of each down pair (91) of each player from their actions before street `before` (7: 3rd to 6th)
+  // under the blueprint: decisions = [{s: state before the action, pl, ch}]
+  function pairLikelihoods(E, decisions, floor = 1e-6, before = 7) {
     const L = [new Array(91).fill(1), new Array(91).fill(1)];
     for (const d of decisions) {
-      if (d.s.street >= 7) continue;
+      if (d.s.street >= before) continue;
       const a = E.actions(d.s).indexOf(d.ch);
       for (let x = 0, k = 0; x < 13; x++) for (let y = x; y < 13; y++, k++) L[d.pl][k] *= Math.max(E.strategy(d.s, d.pl, [x, y]).p[a], floor);
     }
     return L;
   }
-  return { create, pairIdx, lowValue, lowName, SeventhStreet, pairLikelihoods };
+  // Solves a subgame in a Web Worker (so the page stays responsive): request = {kind: 6 or 7, later, params,
+  // spot, L, include, iterations}. Resolves to a lookup (see solution). The worker runs this same engine, whose
+  // source is the page's <script id="engine">. Without workers it solves on the page.
+  let worker = null, nextId = 1;
+  const pending = new Map();
+  const solveNow = d => { const sg = (d.kind === 6 ? SixthStreet : SeventhStreet)(d.later, d.params, d.spot, d.L, 1e-9, d.include); sg.solve(d.iterations); return sg.exportSolution(); };
+  function solveAsync(request) {
+    try {
+      if (!worker) {
+        const glue = "\nonmessage = e => { try { postMessage({ id: e.data.id, sol: RazzEngine.solveNow(e.data) }); } catch (err) { postMessage({ id: e.data.id, error: String(err) }); } };";
+        worker = new Worker(URL.createObjectURL(new Blob([document.getElementById("engine").textContent + glue], { type: "text/javascript" })));
+        worker.onmessage = e => { const p = pending.get(e.data.id); pending.delete(e.data.id); if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve(solution(e.data.sol)); };
+      }
+      const id = nextId++;
+      return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ ...request, id }); });
+    } catch (err) {
+      return new Promise((resolve, reject) => setTimeout(() => { try { resolve(solution(solveNow(request))); } catch (e) { reject(e); } }, 30));
+    }
+  }
+  return { create, pairIdx, lowValue, lowName, SeventhStreet, SixthStreet, solution, solveNow, solveAsync, pairLikelihoods };
 })();
 if (typeof module !== 'undefined') module.exports = RazzEngine;

@@ -247,7 +247,7 @@ Measured on 20 sampled seventh-street spots (blueprint v2, discounting, 2.4B ite
 | Seventh-street play | Exploitability in the subgame (small bets per hand reaching 7th) |
 |---|---|
 | blueprint (abstraction) | 0.49 |
-| solved, 50 / 100 / 200 / 400 CFR+ iterations | 0.023 / 0.008 / 0.003 / 0.001 |
+| solved, 50 / 100 / 200 / 400 iterations (Discounted CFR) | 0.009 / 0.003 / 0.0007 / 0.0002 |
 
 Seventh street is reached in 11% of hands, so the blueprint gives away about 0.05 small bets per hand there:
 four times the abstract best response's bound (0.0124). That bound could not see it because the responder used
@@ -259,6 +259,25 @@ seventh-street decisions are graded against it); the explorer uses the solution 
 range updates on seventh street. Both have a switch to use the blueprint instead. The ranges are taken as
 given ("unsafe" subgame solving): if a player's earlier play was far from the blueprint, their range is
 misjudged; the trainer always keeps your actual cards in your range.
+
+### Sixth and seventh street solved on the fly (`RazzSubgame6.h`)
+
+The same from the start of sixth street: sixth-street betting, the seventh cards dealt to both players (chance),
+seventh-street betting, the showdown. Perfect recall: on seventh street a player's hand is (down pair, seventh
+card), up to 91 x 13. Card removal stays exact and cheap: the probability of a deal is
+`L0(pair0)/pair0! * L1(pair1)/pair1! * prod_r (n_r)_(t_r)` (n_r: unseen cards of rank r, t_r: how many the two
+players hold together), so showdowns only need the two players' 3-card multisets (455 x 455).
+
+Both subgame solvers use Discounted CFR (alpha 1.5, beta 0, gamma 2), about 3 times faster here than CFR+.
+
+| 10 sampled sixth-street spots | Exploitability in the subgame (small bets per hand reaching 6th) | Time (C++, 1 core) |
+|---|---|---|
+| blueprint | 0.43 | |
+| solved, 25 / 50 / 100 / 200 iterations | 0.063 / 0.013 / 0.003 / 0.001 | 1.3 / 2.6 / 5.2 / 10 s |
+
+Sixth street is reached in 17% of hands: the blueprint gives away about 0.07 small bets per hand from sixth
+street on. The pages solve 40 iterations in a background worker (a few seconds in the browser) when sixth
+street starts, and fall back to the seventh-street solver if that fails.
 
 ### Long solves on a bigger machine (`tools/solve_razz.sh`)
 

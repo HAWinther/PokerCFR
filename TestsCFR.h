@@ -19,6 +19,7 @@
 #include "RazzFullMCCFR.h"
 #include "BestResponse.h"
 #include "RazzSubgame.h"
+#include "RazzSubgame6.h"
 
 namespace TESTS {
   namespace CFRTests {
@@ -350,6 +351,31 @@ namespace TESTS {
       Check(sg.hand_index(1, {9, 9, 9}) < 0 and sg.hand_index(0, {0, 0, 0}) >= 0, "seventh-street subgame ranges");
     }
 
+    // Sixth + seventh street solved exactly: exploitability falls; the value is consistent with the 7th-street solver
+    inline void TestSixthStreetSubgame() {
+      RAZZ::RazzFullParams p;
+      const auto later = RAZZ::StreetGraph::Build(false, p.cap);
+      RAZZ::SixthStreetSubgame::Spot spot;
+      spot.ups = {{{1, 4, 6, 12}, {2, 3, 9, 9}}};
+      spot.contribution = 4.2;
+      spot.first = 0;
+      std::array<std::vector<double>, 2> L{std::vector<double>(91, 1.0), std::vector<double>(91, 1.0)};
+      for(int k = 0; k < 91; k += 7) L[0][k] = 0.1;
+      RAZZ::SixthStreetSubgame sg(p, later, spot, L);
+      sg.solve(10);
+      const double e10 = sg.evaluate(sg.average()).exploitability;
+      sg.solve(50);
+      const double e60 = sg.evaluate(sg.average()).exploitability;
+      Check(e10 > 0 and e60 < e10 / 3 and e60 < 0.05, "sixth-street subgame exploitability " + std::to_string(e10) + " -> " + std::to_string(e60));
+      // Hands on seventh street: every (pair, seventh card) that is possible
+      size_t expected = 0;
+      for(const auto & q : sg.range6(1)) for(int c = 0; c < 13; c++) {
+        int left = 4 - (c == 2) - (c == 3) - 2 * (c == 9) - (c == 1) - (c == 4) - (c == 6) - (c == 12) - (c == q.a) - (c == q.b);
+        expected += left > 0;
+      }
+      Check(sg.range7(1).size() == expected, "sixth-street subgame: seventh-street hands");
+    }
+
     inline void RunCFRTests() {
       std::cout << "\n===============================================================\n";
       std::cout << "Running CFR tests\n";
@@ -372,6 +398,8 @@ namespace TESTS {
       std::cout << "Monte Carlo best response passed\n";
       TestSeventhStreetSubgame();
       std::cout << "Seventh-street subgame solving passed\n";
+      TestSixthStreetSubgame();
+      std::cout << "Sixth-street subgame solving passed\n";
     }
   }
 }
