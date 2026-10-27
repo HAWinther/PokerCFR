@@ -155,6 +155,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
           <div id="summary" class="dl"></div>
           <div class="hgrid-wrap"><div class="hgrid" id="hgrid"></div></div>
           <div class="note" id="gridnote"></div>
+          <label class="note" for="opt-exact" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="opt-exact" checked> Solve seventh street exactly (both ranges, every card) instead of using the blueprint</label>
           <div class="detail" id="detail"></div>
         </section>
       </div>
@@ -204,7 +205,32 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   // Probabilities below FLOOR count as FLOOR when updating a range, so that a line the strategy never takes
   // still leaves the hands least unlikely to take it (instead of an empty range).
   const FLOOR = 1e-6;
+  // Seventh street solved exactly on the fly (RazzEngine.SeventhStreet), cached per hand history
+  const SOLVE_ITERATIONS = 200;
+  const subCache = new Map();
+  let exact7 = true;
+  function stratFor(sub, s, pl, hid) {
+    if (s.street === 7 && sub) { const p = sub.strategy(pl, s.node, hid); if (p) return { p, visited: true, exact: true }; }
+    return E.strategy(s, pl, hid);
+  }
+  function seventhSolution(key, s, Lk) {
+    const c = subCache.get(key);
+    if (c && c !== "pending") return c;
+    if (!c) {
+      subCache.set(key, "pending");
+      setTimeout(() => {
+        try {
+          const sub = RazzEngine.SeventhStreet(E.manifest.graphs.later, E.params, { ups: s.ups, contribution: s.c[0], first: s.first }, [Array.from(Lk[0]), Array.from(Lk[1])]);
+          sub.solve(SOLVE_ITERATIONS);
+          subCache.set(key, sub);
+        } catch (err) { console.error(err); subCache.set(key, null); }
+        render();
+      }, 30);
+    }
+    return null;
+  }
   function replay(upTo = steps.length) {
+    let sub = null, solving = false;
     let s = null; const Lk = [new Float64Array(91).fill(1), new Float64Array(91).fill(1)], L7 = [new Float64Array(91 * 13).fill(1), new Float64Array(91 * 13).fill(1)];
     const freqs = [];   // per step: how often the actor's range takes the chosen action (null for deals)
     for (let i = 0; i < upTo; i++) {
@@ -215,7 +241,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         const pl = E.actor(s), a = E.actions(s).indexOf(st.ch), { w, w7 } = weights({ s, Lk, L7 }, pl);
         let num = 0, den = 0;
         if (s.street === 7) for (let h = 0; h < 91; h++) for (let c = 0; c < 13; c++) {
-          const p = E.strategy(s, pl, [...pairs[h], c]).p[a], x = w7[h * 13 + c];
+          const p = stratFor(sub, s, pl, [...pairs[h], c]).p[a], x = w7[h * 13 + c];
           num += x * p; den += x; L7[pl][h * 13 + c] *= Math.max(p, FLOOR);
         }
         else for (let h = 0; h < 91; h++) {
@@ -223,10 +249,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
           num += w[h] * p; den += w[h]; Lk[pl][h] *= Math.max(p, FLOOR);
         }
         freqs.push({ pl, f: den > 0 ? num / den : 0 });
+        const prev = s.street;
         s = E.apply(s, st.ch);
+        if (exact7 && prev === 6 && s.street === 7 && s.folder < 0) {
+          sub = seventhSolution(JSON.stringify(steps.slice(0, i + 1)), s, Lk);
+          solving = !sub && subCache.get(JSON.stringify(steps.slice(0, i + 1))) === "pending";
+        }
       }
     }
-    return { s, Lk, L7, freqs };
+    return { s, Lk, L7, freqs, sub, solving };
   }
   // Weights of player pl's hidden hands now: per pair, and per pair x 7th card on 7th street
   function weights(r, pl) {
@@ -242,13 +273,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     return { w, w7 };
   }
   // Strategy of player pl with pair h (averaged over the 7th card on 7th street)
-  function handStrategy(s, pl, h, w7) {
+  function handStrategy(s, pl, h, w7, sub) {
     const na = E.actions(s).length;
     if (s.street < 7) return E.strategy(s, pl, pairs[h]);
     const p = new Array(na).fill(0); let tot = 0, visited = false;
     for (let c = 0; c < 13; c++) {
       const w = w7[h * 13 + c]; if (w <= 0) continue;
-      const st = E.strategy(s, pl, [...pairs[h], c]); visited = visited || st.visited;
+      const st = stratFor(sub, s, pl, [...pairs[h], c]); visited = visited || st.visited;
       for (let a = 0; a < na; a++) p[a] += w * st.p[a]; tot += w;
     }
     return { p: tot > 0 ? p.map(x => x / tot) : new Array(na).fill(1 / na), visited };
@@ -315,7 +346,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     const warn = rare.length ? `<div class="warn">The strategy (almost) never plays this line: ${rare.map(x => `${NAME[x.pl]} ${VERB[steps[x.i].ch]} (${(100 * x.f).toFixed(2)}%)`).join(", ")}. The ranges show the hands least unlikely to get here.</div>` : "";
     const pl = E.actor(s), acts = E.actions(s), { w, w7 } = weights(r, pl);
     const freq = new Array(acts.length).fill(0); let tot = 0;
-    for (let h = 0; h < 91; h++) { if (w[h] <= 0) continue; const st = handStrategy(s, pl, h, w7); st.p.forEach((x, a) => freq[a] += w[h] * x); tot += w[h]; }
+    for (let h = 0; h < 91; h++) { if (w[h] <= 0) continue; const st = handStrategy(s, pl, h, w7, r.sub); st.p.forEach((x, a) => freq[a] += w[h] * x); tot += w[h]; }
     el.innerHTML = `${warn}<h3 class="step-title">${NAME[pl]} to act</h3><p class="note">How often ${NAME[pl]}'s whole range takes each action. Pick one to continue the hand.</p>
       <div class="acts">${ordered(acts).map(({ c, k }) => `<button type="button" class="act" data-ch="${c}"><span>${ACT[c][0]}</span><span class="pct">${(100 * freq[k] / tot).toFixed(1)}%</span>
         <span class="track"><span style="width:${100 * freq[k] / tot}%;background:${col(ACT[c][1])}"></span></span></button>`).join("")}</div>`;
@@ -365,8 +396,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     const strat = pl === acting;
     const acts = strat ? E.actions(s) : "";
     const hs = new Array(91);
-    $("gtitle").textContent = `${NAME[pl]}'s range` + (strat ? " and strategy" : "");
-    $("gridnote").textContent = (strat ? "Colours: the action mix of each pair. " : "Not to act now: grey shows the range only. ")
+    $("gtitle").textContent = `${NAME[pl]}'s range` + (strat ? " and strategy" : "") + (s.street === 7 && r.sub ? " (exact seventh-street solution)" : "");
+    $("gridnote").textContent = (r.solving ? "Solving seventh street exactly for both ranges (about a second)... " : "") + (strat ? "Colours: the action mix of each pair. " : "Not to act now: grey shows the range only. ")
       + "Fill height: how likely the pair still is, relative to the most likely one (pairs with at least 0.2% of the range always show a sliver)." + (s.street >= 7 ? " On seventh street each cell averages over the third down card." : "")
       + ` Hatched: never reached in training (shown as an even mix).`;
     el.innerHTML = "";
@@ -380,7 +411,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         if (b < a) { c.className = "hc blank"; c.disabled = true; c.tabIndex = -1; el.append(c); continue; }
         const h = RazzEngine.pairIdx(a, b), wt = w[h];
         let bg = col("range"), never = false;
-        if (strat && wt > 0) { const st = handStrategy(s, pl, h, w7); hs[h] = st; bg = gradient(acts, st.p); never = !st.visited; st.p.forEach((x, k) => freq[k] += wt * x); }
+        if (strat && wt > 0) { const st = handStrategy(s, pl, h, w7, r.sub); hs[h] = st; bg = gradient(acts, st.p); never = !st.visited; st.p.forEach((x, k) => freq[k] += wt * x); }
         // linear in likelihood, but any pair holding at least 0.2% of the range stays visible
         const frac = max > 0 ? Math.max(wt / max, total > 0 && wt / total >= 0.002 ? 0.08 : 0) : 0;
         c.innerHTML = `<span class="fill" style="height:${(frac * 100).toFixed(1)}%;background:${bg}"></span><span class="lbl">${R[a]}${R[b]}</span>`;
@@ -427,6 +458,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   $("undo").onclick = () => { steps.pop(); view.show = null; view.pick = [null, null]; render(); };
   $("reset").onclick = () => { steps = []; view = { show: null, hand: null, pick: [null, null], biEqual: 1 }; render(); };
   $("show0").onclick = () => { view.show = 0; render(); };
+  $("opt-exact").onchange = () => { exact7 = $("opt-exact").checked; render(); };
   $("show1").onclick = () => { view.show = 1; render(); };
 
   async function bytes(id) {

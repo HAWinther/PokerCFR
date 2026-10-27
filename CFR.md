@@ -235,6 +235,31 @@ cfr_razz_full br --abstraction v1 --br-abstraction v2 --strategy old.mccfr
 cfr_razz_full compare --strategy razz.mccfr --vs old.mccfr --vs-abstraction v1
 ```
 
+### Seventh street solved on the fly (`RazzSubgame.h`, and in the explorer and trainer)
+
+When a hand reaches seventh street, the rest is a small game: one big-bet street, each player's three hidden
+cards (up to 455 sets of ranks), exact showdowns, exact card removal between the two hands. Both players'
+ranges come from the blueprint: how likely each pair of down cards is, given that player's actions on 3rd to
+6th street (Bayes), times the card combinations. Vector CFR+ then solves the subgame with exact cards.
+
+Measured on 20 sampled seventh-street spots (blueprint v2, discounting, 2.4B iterations):
+
+| Seventh-street play | Exploitability in the subgame (small bets per hand reaching 7th) |
+|---|---|
+| blueprint (abstraction) | 0.49 |
+| solved, 50 / 100 / 200 / 400 CFR+ iterations | 0.023 / 0.008 / 0.003 / 0.001 |
+
+Seventh street is reached in 11% of hands, so the blueprint gives away about 0.05 small bets per hand there:
+four times the abstract best response's bound (0.0124). That bound could not see it because the responder used
+the abstraction too. (The checks: actual hands sit where the ranges expect them, and the subgame's predicted
+value matches play on the real cards.) A 200-iteration solve takes about 0.6 s in C++ and 1-2 s in the browser.
+
+The trainer solves seventh street for every hand that gets there (the bot plays the solution and your
+seventh-street decisions are graded against it); the explorer uses the solution for the strategy and for the
+range updates on seventh street. Both have a switch to use the blueprint instead. The ranges are taken as
+given ("unsafe" subgame solving): if a player's earlier play was far from the blueprint, their range is
+misjudged; the trainer always keeps your actual cards in your range.
+
 ### Long solves on a bigger machine (`tools/solve_razz.sh`)
 
 ```sh

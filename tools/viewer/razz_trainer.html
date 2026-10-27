@@ -128,6 +128,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         <div class="opts">
           <label for="opt-stop"><input type="checkbox" id="opt-stop" checked> Stop after a mistake so I can take it back</label>
           <label for="opt-hint"><input type="checkbox" id="opt-hint"> Show the strategy on the buttons before I act</label>
+          <label for="opt-exact"><input type="checkbox" id="opt-exact" checked> Solve seventh street exactly for each hand (the bot and the grading use it)</label>
         </div>
       </section>
       <section class="panel">
@@ -162,7 +163,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   const VERB3 = { i: "brings in", C: "completes", c: "calls", k: "checks", b: "bets", r: "raises", f: "folds" };
   const KIND = { aggr: 0, pass: 1, fold: 2 };
   const STREET = { 3: "Third street", 4: "Fourth street", 5: "Fifth street", 6: "Sixth street", 7: "Seventh street", 8: "Showdown" };
-  const GOOD = 0.25, OK = 0.05;   // your action's frequency in the strategy: >= 25% good, 5-25% fine, < 5% a mistake
+  const GOOD = 0.25, OK = 0.05;
+  const SOLVE_ITERATIONS = 200;   // seventh-street solve: about 0.003 small bets from exact (blueprint: about 0.5)   // your action's frequency in the strategy: >= 25% good, 5-25% fine, < 5% a mistake
   const $ = id => document.getElementById(id);
   const rank = c => c % 13, suit = c => Math.floor(c / 13);
   const fmt = x => (Math.round(x * 100) / 100).toString();
@@ -196,8 +198,29 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       G.events.push({ type: "street", street: 7 });
     }
   }
+  // The strategy in state s for player pl holding `hid`: on seventh street the exact on-the-fly solution
+  function strat(s, pl, hid) {
+    if (s.street === 7 && G.sub) { const p = G.sub.strategy(pl, s.node, hid); if (p) return { p, visited: true, exact: true }; }
+    return E.strategy(s, pl, hid);
+  }
+  // At the start of seventh street: solve it for both players' ranges (from the blueprint's view of the actions so far)
+  function startSeventh(then) {
+    G.solving = true; G.subTried = true;
+    render();
+    setTimeout(() => {
+      try {
+        const decisions = G.events.filter(e => e.type === "act").map(e => ({ s: e.s, pl: e.pl, ch: e.ch }));
+        const L = RazzEngine.pairLikelihoods(E, decisions);
+        G.sub = RazzEngine.SeventhStreet(E.manifest.graphs.later, E.params, { ups: G.s.ups, contribution: G.s.c[0], first: G.s.first }, L, 1e-9, [[hidden(G.s, 0)], [hidden(G.s, 1)]]);
+        G.sub.solve(SOLVE_ITERATIONS);
+      } catch (err) { G.sub = null; console.error(err); }
+      G.solving = false;
+      then();
+    }, 30);
+  }
   function advance() {
     dealIfNeeded();
+    if (G.s.street === 7 && !E.isOver(G.s) && !G.subTried && $("opt-exact").checked) { startSeventh(advance); return; }
     render();
     if (E.isOver(G.s)) { finish(); return; }
     if (G.waiting) return;
@@ -207,20 +230,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     }
   }
   function villainActs() {
-    const s = G.s, st = E.strategy(s, 1, hidden(s, 1)).p, acts = E.actions(s);
+    const s = G.s, st = strat(s, 1, hidden(s, 1)).p, acts = E.actions(s);
     let x = Math.random(), a = acts.length - 1;
     for (let k = 0; k < acts.length; k++) { x -= st[k]; if (x < 0) { a = k; break; } }
-    G.events.push({ type: "act", pl: 1, ch: acts[a] });
+    G.events.push({ type: "act", pl: 1, ch: acts[a], s });
     G.s = E.apply(s, acts[a]);
     advance();
   }
   function heroActs(ch) {
-    const s = G.s, acts = E.actions(s), st = E.strategy(s, 0, hidden(s, 0)), k = acts.indexOf(ch);
+    const s = G.s, acts = E.actions(s), st = strat(s, 0, hidden(s, 0)), k = acts.indexOf(ch);
     const best = st.p.indexOf(Math.max(...st.p));
     const grade = !st.visited ? "none" : st.p[k] >= GOOD ? "good" : st.p[k] >= OK ? "ok" : "bad";
     G.undo = { s, events: G.events.slice(), stats: { ...stats } };
-    G.verdict = { grade, acts, p: st.p, k, best, street: s.street };
-    G.events.push({ type: "act", pl: 0, ch, grade });
+    G.verdict = { grade, acts, p: st.p, k, best, street: s.street, exact: !!st.exact };
+    G.events.push({ type: "act", pl: 0, ch, grade, s });
     stats.dec++; if (grade === "bad") stats.mis++;
     save();
     G.s = E.apply(s, ch);
@@ -231,6 +254,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     if (!G.undo) return;
     clearTimeout(villainTimer);
     G.s = G.undo.s; G.events = G.undo.events; Object.assign(stats, G.undo.stats); save();
+    if (G.s.street < 7) { G.sub = null; G.subTried = false; }
     G.undo = null; G.verdict = null; G.waiting = false; G.counted = false;
     render();
   }
@@ -278,7 +302,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     }[v.grade];
     const lines = v.grade === "none" ? "" : ordered(v.acts).map(({ c, k }) => `<div class="dline${k === v.k ? " you" : ""}"><span>${ACT[c][0]}${k === v.k ? " (you)" : ""}</span><span class="track"><span style="width:${100 * v.p[k]}%;background:var(--${ACT[c][1]})"></span></span><span class="pct">${(100 * v.p[k]).toFixed(1)}%</span></div>`).join("");
     const buttons = G.undo ? `<div class="row"><button type="button" class="btn ghost" id="takeback">Take it back</button>${G.waiting ? `<button type="button" class="btn" id="cont">Continue the hand</button>` : ""}</div>` : "";
-    return `<div class="verdict ${v.grade}"><h4>${head}</h4>${lines}${buttons}</div>`;
+    const src = v.exact ? `<span class="note">Seventh street: the exact solution for both ranges, solved for this hand.</span>` : "";
+    return `<div class="verdict ${v.grade}"><h4>${head}</h4>${lines}${src}${buttons}</div>`;
   }
 
   function moveHTML() {
@@ -288,8 +313,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       const text = s.folder === 0 ? "You fold." : s.folder === 1 ? "The bot folds." : u > 0 ? "You win at showdown." : u < 0 ? "The bot wins at showdown." : "Split pot.";
       return `<div class="result">${text} ${u >= 0 ? "+" : ""}${fmt(u)} small bets</div><div class="row"><button type="button" class="btn" id="next">Next hand</button></div>`;
     }
+    if (G.solving) return `<h3 class="step-title">Solving seventh street exactly…</h3><p class="note">Both players' ranges, every card; about a second.</p>`;
     if (E.actor(s) === 1 || G.waiting) return `<h3 class="step-title">${G.waiting ? "Paused after a mistake" : "The bot is acting…"}</h3>`;
-    const acts = E.actions(s), hint = $("opt-hint").checked ? E.strategy(s, 0, hidden(s, 0)) : null;
+    const acts = E.actions(s), hint = $("opt-hint").checked ? strat(s, 0, hidden(s, 0)) : null;
     return `<h3 class="step-title">Your move</h3><div class="acts">${ordered(acts).map(({ c, k }) => `<button type="button" class="act" data-ch="${c}" style="--k:var(--${ACT[c][1]})">${ACT[c][0]}${hint ? `<span class="hint">${(100 * hint.p[k]).toFixed(0)}%</span>` : ""}</button>`).join("")}</div>`;
   }
 

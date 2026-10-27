@@ -18,6 +18,7 @@
 #include "RazzMCCFR.h"
 #include "RazzFullMCCFR.h"
 #include "BestResponse.h"
+#include "RazzSubgame.h"
 
 namespace TESTS {
   namespace CFRTests {
@@ -326,6 +327,29 @@ namespace TESTS {
       }
     }
 
+    // Seventh street solved exactly: exploitability falls towards 0; uniform ranges are symmetric in a mirrored spot
+    inline void TestSeventhStreetSubgame() {
+      RAZZ::RazzFullParams p;
+      const auto later = RAZZ::StreetGraph::Build(false, p.cap);
+      RAZZ::SeventhStreetSubgame::Spot spot;
+      spot.ups = {{{1, 4, 6, 12}, {2, 3, 9, 9}}};   // 2 5 7 K vs 3 4 T T
+      spot.contribution = 6.2;
+      spot.first = 0;
+      std::array<std::vector<double>, 2> L{std::vector<double>(91, 1.0), std::vector<double>(91, 1.0)};
+      L[1][0] = 5;                                    // the opponent likes AA a little more
+      RAZZ::SeventhStreetSubgame sg(p, later, spot, L);
+      sg.solve(50);
+      const double e50 = sg.evaluate(sg.average()).exploitability;
+      sg.solve(250);
+      const auto r = sg.evaluate(sg.average());
+      Check(e50 > 0 and r.exploitability < e50 / 3 and r.exploitability < 0.01, "seventh-street subgame exploitability " + std::to_string(e50) + " -> " + std::to_string(r.exploitability));
+      // A uniform strategy is much more exploitable
+      auto uniform = [&](int, int t, int, double * out) { const int na = int(sg.nodes()[t].actions.size()); for(int a = 0; a < na; a++) out[a] = 1.0 / na; };
+      Check(sg.evaluate(uniform).exploitability > 20 * r.exploitability, "seventh-street subgame: uniform play should be exploitable");
+      // Ranges: hands containing upcards that are all gone are left out (three tens: only two are left)
+      Check(sg.hand_index(1, {9, 9, 9}) < 0 and sg.hand_index(0, {0, 0, 0}) >= 0, "seventh-street subgame ranges");
+    }
+
     inline void RunCFRTests() {
       std::cout << "\n===============================================================\n";
       std::cout << "Running CFR tests\n";
@@ -346,6 +370,8 @@ namespace TESTS {
       std::cout << "MCCFR: full razz passed\n";
       TestMonteCarloBestResponse();
       std::cout << "Monte Carlo best response passed\n";
+      TestSeventhStreetSubgame();
+      std::cout << "Seventh-street subgame solving passed\n";
     }
   }
 }
