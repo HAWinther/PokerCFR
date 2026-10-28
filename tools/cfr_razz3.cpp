@@ -74,8 +74,9 @@ namespace {
 
   void show(const Game & g, const Game::State & s, int human) {
     for(int seat = 0; seat < 3; seat++) {
-      std::cout << "    " << (seat == human ? "You  " : "Bot " + std::to_string(seat)) << (s.in(seat) ? "  " : "  (folded) ");
-      const bool hidden = seat != human and not (g.is_terminal(s) and s.active() > 1 and s.in(seat));
+      std::cout << "    " << (seat == human ? "You   " : (human < 0 ? "Seat " : "Bot  ") + std::to_string(seat)) << (s.in(seat) ? "  " : "  (folded) ");
+      // a person sees only their own down cards (and the others' at a showdown); self-play shows everything
+      const bool hidden = human >= 0 and seat != human and not (g.is_terminal(s) and s.active() > 1 and s.in(seat));
       std::cout << "(" << (hidden ? "-- --" : card_string(s.card[seat][0]) + " " + card_string(s.card[seat][1])) << ")";
       for(int k = 2; k < 2 + RAZZ::RazzMultiGame::upcards(std::min(s.street, 7)); k++) std::cout << " " << card_string(s.card[seat][k]);
       if(s.street >= 7) std::cout << " (" << (hidden ? "--" : card_string(s.card[seat][6])) << ")";
@@ -198,7 +199,7 @@ int main(int argc, char ** argv) {
           game.apply(s, a);
         }
         std::cout << "Result:\n";
-        show(game, s, human < 0 ? 0 : human);
+        show(game, s, human);
         for(int seat = 0; seat < 3; seat++) std::cout << "    seat " << seat << ": " << (game.utility(s, seat) >= 0 ? "+" : "") << fmt(game.utility(s, seat)) << "\n";
         total += game.utility(s, 0);
       }

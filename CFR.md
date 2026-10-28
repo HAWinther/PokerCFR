@@ -345,3 +345,27 @@ The betting tree grows fast with the number of players (decision points on one s
 | Players | 2 | 3 | 4 |
 |---|---|---|---|
 | Decision points per street | 10 | 171-176 | 2,180-2,356 |
+
+## Three-handed razz (`RazzMultiMCCFR.h`, `cfr_razz3`)
+
+MCCFR (each iteration traverses for all three players) on abstraction m1, 12.8 million information sets:
+
+- Betting: per street, the bets so far, facing a bet or not, my place in the street's order, and who bet last
+  (nobody, me, the player to my left, to my right): 121 states, each fixing the legal actions.
+- Cards with three in: on 3rd street my exact three cards and each opponent's upcard (8 groups); later, 12 buckets
+  of the geometric mean of my heads-up equities against the two boards, my board, each opponent's top card.
+- Cards with two in (about half of all decisions): 16 equity buckets against the remaining board, both boards,
+  and the pot (3 levels; the folder's money stays in).
+
+About 60,000 iterations per second on 2 cores (with pruning and discounting). After 100 minutes (360M iterations)
+it wins 1.47 small bets per hand against two calling stations and 1.29 against two random players (one seat
+against two, all seat orders, the same cards). With three players there is no unbeatable strategy to measure
+against; matches between strategies and a best response in one seat are the way to judge it.
+
+```sh
+cfr_razz3 solve --minutes 480 --out razz3way.mccfr     # overnight on a laptop
+cfr_razz3 match --strategy razz3way.mccfr --vs callstation
+cfr_razz3 match --strategy new.mccfr --vs old.mccfr     # one seat new, two seats old
+cfr_razz3 play --strategy razz3way.mccfr                # you against two bots
+cfr_razz3 selfplay --strategy razz3way.mccfr --hands 5
+```
