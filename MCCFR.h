@@ -56,6 +56,8 @@ namespace MCCFR {
         regret(new std::atomic<float>[n_infosets * na_max]()), strategy_sum(new std::atomic<float>[n_infosets * na_max]()) {}
 
       int64_t iterations() const { return iteration.load(); }
+      // Two players unless the game says otherwise (GAME::num_players()); each iteration traverses for every player
+      int num_players() const { if constexpr(requires(const GAME & x) { x.num_players(); }) return g.num_players(); else return 2; }
       int64_t averaging_starts_at = 0;     // iterations before this are not averaged (warm-up)
 
       // Regret-based pruning (as in Pluribus): after `prune_after` iterations, in a fraction `prune_probability`
@@ -86,7 +88,7 @@ namespace MCCFR {
             std::mt19937_64 rng(seed_for(seed + uint64_t(now), t));
             for(int64_t k = t; k < chunk; k += nthreads) {
               const int64_t it = ++iteration;
-              for(int player = 0; player < 2; player++) {
+              for(int player = 0; player < num_players(); player++) {
                 State s = g.deal(rng);
                 const bool prune = prune_after >= 0 and it > prune_after and double(rng() >> 11) * 0x1.0p-53 < prune_probability;
                 traverse(s, player, rng, it, nullptr, prune);

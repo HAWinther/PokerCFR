@@ -9,7 +9,10 @@
 #include <stdexcept>
 #include <string>
 
+#include <unordered_map>
+
 #include "RazzMulti.h"
+#include "RazzMultiMCCFR.h"
 
 namespace TESTS {
   namespace RazzMultiTests {
@@ -150,6 +153,29 @@ namespace TESTS {
       Check(compared > 15000, "heads-up comparison");
     }
 
+    // The three-handed abstraction: information sets in range, and the same actions everywhere in one
+    inline void TestThreeHandedAbstraction() {
+      RAZZ::RazzFullParams p;
+      RAZZ::EquityTable4v2 eq4;
+      eq4.compute(10, 0, false);
+      RAZZ::LateEquityTable late;
+      late.compute(20000, 0, 200, false);
+      RAZZ::Razz3Game g(p, eq4, late);
+      std::unordered_map<size_t, std::string> seen;
+      std::mt19937_64 rng(9);
+      for(int i = 0; i < 30000; i++) {
+        auto s = g.deal(rng);
+        while(not g.is_terminal(s)) {
+          const size_t I = g.infoset(s);
+          Check(I < g.num_infosets(), "three-handed information set out of range");
+          const auto acts = g.game().actions(s);
+          auto it = seen.emplace(I, acts).first;
+          Check(it->second == acts, "three-handed information set with different actions");
+          g.apply(s, int(rng() % uint64_t(g.num_actions(s))));
+        }
+      }
+    }
+
     inline void RunRazzMultiTests() {
       std::cout << "\n===============================================================\n";
       std::cout << "Running multi-player razz tests\n";
@@ -162,6 +188,8 @@ namespace TESTS {
       std::cout << "Multi-player razz: random play (2 to 7 players) passed\n";
       TestHeadsUpAgreement();
       std::cout << "Multi-player razz: agrees with the heads-up game passed\n";
+      TestThreeHandedAbstraction();
+      std::cout << "Multi-player razz: three-handed abstraction passed\n";
     }
   }
 }

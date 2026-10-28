@@ -48,7 +48,19 @@ namespace RAZZ {
         std::array<double, MAX_PLAYERS> street_c{};   // contributions this street (bring-in included)
         uint32_t folded = 0;               // bit per seat
         uint32_t pending = 0;              // seats that still have to act this street
-        std::string history;               // all actions; '/' between streets
+        int first = -1;                    // who acted first on this street
+        int aggressor = -1;                // who bet or raised last on this street (bring-in excluded; -1: nobody)
+        int initiative = -1;               // the last aggressor of the previous street
+        // all actions, '/' between streets (a fixed buffer: states are copied a lot when solving)
+        struct History {
+          char a[200];
+          uint8_t len = 0;
+          bool empty() const { return len == 0; }
+          void clear() { len = 0; }
+          History & operator+=(char c) { if(len < sizeof a) a[len++] = c; return *this; }
+          std::string str() const { return std::string(a, len); }
+          bool operator==(const char * x) const { return str() == x; }
+        } history;
 
         int active() const { int k = 0; for(int s = 0; s < n; s++) k += not (folded >> s & 1); return k; }
         bool in(int s) const { return not (folded >> s & 1); }
@@ -99,6 +111,8 @@ namespace RAZZ {
         s.top = 0;
         s.pending = all_in(s);
         s.to_act = b;
+        s.first = b;
+        s.aggressor = s.initiative = -1;
       }
 
       bool is_terminal(const State & s) const { return s.to_act < 0; }
@@ -126,8 +140,8 @@ namespace RAZZ {
         const uint32_t others = all_in(s) & ~(1u << seat);
         switch(ch) {
           case 'i': put(s, seat, p.bring_in); s.top = p.bring_in; s.pending = others; break;
-          case 'C': put(s, seat, p.small_bet - s.street_c[seat]); s.top = p.small_bet; s.bets = 1; s.pending = others; break;
-          case 'b': case 'r': put(s, seat, s.top + bet_size(s.street) - s.street_c[seat]); s.top += bet_size(s.street); s.bets++; s.pending = others; break;
+          case 'C': put(s, seat, p.small_bet - s.street_c[seat]); s.top = p.small_bet; s.bets = 1; s.pending = others; s.aggressor = seat; break;
+          case 'b': case 'r': put(s, seat, s.top + bet_size(s.street) - s.street_c[seat]); s.top += bet_size(s.street); s.bets++; s.pending = others; s.aggressor = seat; break;
           case 'c': put(s, seat, s.top - s.street_c[seat]); s.pending &= ~(1u << seat); break;
           case 'k': s.pending &= ~(1u << seat); break;
           case 'f': s.folded |= 1u << seat; s.pending &= ~(1u << seat); break;
@@ -143,6 +157,9 @@ namespace RAZZ {
         for(int x = 0; x < N; x++) s.street_c[x] = 0;
         s.pending = all_in(s);
         s.to_act = first_to_act(s);
+        s.first = s.to_act;
+        s.initiative = s.aggressor;
+        s.aggressor = -1;
       }
 
       // Net result of seat `player` (winnings minus contributions)
