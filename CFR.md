@@ -330,3 +330,18 @@ checked against the C++ code).
 `--line` gives the betting on the earlier streets (complete lines, separated by `|`); the query prints your
 strategy at every decision of the current street. Stakes: `--ante`, `--bring-in-amount`, `--small-bet`,
 `--big-bet`, `--cap`. A strategy file is refused for other stakes or abstraction.
+
+## Multi-player razz (`RazzMulti.h`): the rules
+
+Limit razz for 2 to 7 players, as the base for solving with more players (the strategy work is next):
+antes, bring-in by the highest upcard (suit breaks ties), completion, raises up to the cap; on later streets the
+best board acts first (equal boards: the first clockwise from seat 0); folds; showdowns with split pots. With
+two players it plays exactly like the heads-up game (checked on 20,000 random hands) except for who acts first
+on equal boards (heads-up: the player who did not bring in). Eight players would need the community-card rule
+(the deck runs out) and is not supported.
+
+The betting tree grows fast with the number of players (decision points on one street, everyone in, cap 4):
+
+| Players | 2 | 3 | 4 |
+|---|---|---|---|
+| Decision points per street | 10 | 171-176 | 2,180-2,356 |
