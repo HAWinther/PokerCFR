@@ -1,0 +1,36 @@
+Razz, all streets, heads-up limit (ante 0.2, bring-in 0.3, small bet 1, cap 4, big bet 2), abstraction v2 (30/24 buckets, made/dead-cards features): 33292220 information sets
+  iteration   400000000: 979 s of training (409k iterations/s)
+  iteration   800000000: 1541 s of training (519k iterations/s)
+  iteration  1200000000: 2043 s of training (587k iterations/s)
+  iteration  1600000000: 2741 s of training (584k iterations/s)
+  iteration  2000000000: 3271 s of training (611k iterations/s)
+  iteration  2400000000: 4063 s of training (591k iterations/s)
+Saved the strategy to razz_long/razz.mccfr
+Resuming from razz_long/razz.mccfr (2400000000 iterations)
+Razz, all streets, heads-up limit (ante 0.2, bring-in 0.3, small bet 1, cap 4, big bet 2), abstraction v2 (30/24 buckets, made/dead-cards features): 33292220 information sets
+  iteration  2800000000: 695 s of training (575k iterations/s)
+  iteration  3200000000: 1201 s of training (666k iterations/s)
+  iteration  3600000000: 1659 s of training (723k iterations/s)
+  iteration  4000000000: 2123 s of training (754k iterations/s)
+  iteration  4400000000: 2600 s of training (769k iterations/s)
+  iteration  4800000000: 3072 s of training (781k iterations/s)
+  iteration  5200000000: 3529 s of training (793k iterations/s)
+Saved the strategy to razz_long/razz.mccfr
+Resuming from razz_long/razz.mccfr (5200000000 iterations)
+Razz, all streets, heads-up limit (ante 0.2, bring-in 0.3, small bet 1, cap 4, big bet 2), abstraction v2 (30/24 buckets, made/dead-cards features): 33292220 information sets
+  iteration  5600000000: 736 s of training (543k iterations/s)
+  iteration  6000000000: 1293 s of training (619k iterations/s)
+  iteration  6400000000: 1833 s of training (655k iterations/s)
+  iteration  6800000000: 2400 s of training (667k iterations/s)
+  iteration  7200000000: 2858 s of training (700k iterations/s)
+  iteration  7600000000: 3297 s of training (728k iterations/s)
+  iteration  8000000000: 3722 s of training (752k iterations/s)
+  iteration  8400000000: 4149 s of training (771k iterations/s)
+  iteration  8800000000: 4576 s of training (787k iterations/s)
+  iteration  9200000000: 4999 s of training (800k iterations/s)
+  iteration  9600000000: 5425 s of training (811k iterations/s)
+  iteration 10000000000: 5848 s of training (821k iterations/s)
+  iteration 10400000000: 6286 s of training (827k iterations/s)
+  iteration 10800000000: 6708 s of training (835k iterations/s)
+  iteration 11200000000: 7177 s of training (836k iterations/s)
+Saved the strategy to razz_long/razz.mccfr

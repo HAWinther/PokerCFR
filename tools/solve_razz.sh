@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# A long full-razz solve for a machine with many cores, with snapshots, measurements and the browser pages.
+# A long full-razz solve for a machine with many cores, with snapshots and measurements (and the browser pages,
+# if the razz_explorer repository is next to this one).
 #
 #   tools/solve_razz.sh [hours] [threads]          e.g. tools/solve_razz.sh 24 32
 #
@@ -11,7 +12,7 @@
 #   razz_<H>h.mccfr            snapshots after 1, 2, 4, 8, ... hours
 #   solve.log                  progress
 #   br_<H>h.log                exploitability measurements (lower bounds) of the snapshots
-#   razz_explorer.html, razz_trainer.html   the browser pages for the final strategy
+# With ../razz_explorer present, the final strategy is exported there and its pages are rebuilt.
 # Memory: the solve needs about 1 GB; each measurement about 3 GB more.
 set -euo pipefail
 HOURS=${1:-8}
@@ -63,8 +64,11 @@ for f in "$OUT"/razz_*h.mccfr; do
   grep "exploitability >=" "$log" | sed "s|^|$(basename "$f"): |"
 done
 
-echo "Building the browser pages ..."
-$TOOL export-explorer --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --dir "$OUT/explorer_data" > /dev/null
-python3 tools/viewer/build_explorer.py "$OUT/explorer_data" "$OUT/razz_explorer.html"
-python3 tools/viewer/build_explorer.py "$OUT/explorer_data" "$OUT/razz_trainer.html" --page trainer
+if [ -f ../razz_explorer/src/build.py ]; then
+  echo "Exporting the strategy to ../razz_explorer and rebuilding its pages ..."
+  $TOOL export-explorer --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --dir ../razz_explorer/data/strategy > /dev/null
+  $TOOL export --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --out ../razz_explorer/data/third_street.json > /dev/null
+  gzip -9 -f ../razz_explorer/data/strategy/*.bin ../razz_explorer/data/third_street.json   # kept gzipped in that repository
+  python3 ../razz_explorer/src/build.py
+fi
 echo "Done: $OUT/"

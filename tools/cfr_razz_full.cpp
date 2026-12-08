@@ -7,8 +7,8 @@
 //   cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]
 //   cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp]
 //                          [--line "i C c | b c"]   (with --up "2 5 7" --opp-up "K 9 Q" for later streets; 7th: --down A34)
-//   cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)
-//   cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for tools/viewer/razz_explorer.html)
+//   cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for razz_explorer's third-street charts)
+//   cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for razz_explorer's explorer and trainer)
 //   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
 //   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
 //
@@ -188,7 +188,7 @@ namespace {
     return u;
   }
 
-  // Third-street strategy of every hand, as JSON for the strategy viewer (tools/viewer/razz_viewer.html).
+  // Third-street strategy of every hand, as JSON for the third-street charts of the razz_explorer repository.
   // For each spot (your upcard, the opponent's upcard, who brings in) and each of your decision points:
   // for the 91 down-card pairs (ranks a <= b, in order), the action probabilities and how often you get there
   // with that hand (your own actions only), in per mille; -1 = never visited in training.
@@ -243,7 +243,7 @@ namespace {
     out << "}}\n";
   }
 
-  // Everything the strategy explorer (tools/viewer/razz_explorer.html) needs to follow a hand street by street:
+  // Everything the razz_explorer pages (explorer, trainer) need to follow a hand street by street:
   // the betting graphs, the information-set layout, the card-abstraction tables and the average strategy.
   //   manifest.json  game, stakes, graphs, layout
   //   bucket4.bin    uint8 [i4 * 91 + i2]: fourth-street bucket; i4 / i2 number the sorted 4 / 2 rank multisets
@@ -333,8 +333,8 @@ int main(int argc, char ** argv) {
                  "  cfr_razz_full br       [--strategy razz.mccfr] [--br-abstraction v2] [--rounds 3] [--samples 50000000] [--eval-deals 20000000]\n"
                  "  cfr_razz_full query    [--strategy razz.mccfr] --down A3 --up 2 --opp-up K [--bring-in me|opp] [--line \"i C c | b c\"]\n"
                  "                         later streets: --up \"2 5 7\" --opp-up \"K 9 Q\"; seventh street: --down A34\n"
-                 "  cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for tools/viewer/razz_viewer.html)\n"
-                 "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for tools/viewer/razz_explorer.html)\n"
+                 "  cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for razz_explorer's third-street charts)\n"
+                 "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir razz_explorer]   (for razz_explorer's explorer and trainer)\n"
                  "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
                  "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]\n"
@@ -482,13 +482,13 @@ int main(int argc, char ** argv) {
       std::ofstream out(out_path);
       if(not out) throw std::runtime_error("Cannot write " + out_path);
       export_third(game, solver, out);
-      std::cout << "Wrote the third-street strategy to " << out_path << " (open it in tools/viewer/razz_viewer.html)\n";
+      std::cout << "Wrote the third-street strategy to " << out_path << " (for razz_explorer: data/third_street.json)\n";
     }
     else if(cmd == "export-explorer") {
       solver.load(file);
       const std::string dir = get(opt, "dir", "razz_explorer");
       export_explorer(game, solver, dir);
-      std::cout << "Wrote the strategy explorer data to " << dir << "/ (open tools/viewer/razz_explorer.html)\n";
+      std::cout << "Wrote the strategy explorer data to " << dir << "/ (for razz_explorer: data/strategy)\n";
     }
     else if(cmd == "query") {
       solver.load(file);

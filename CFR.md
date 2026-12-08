@@ -190,6 +190,10 @@ cfr_razz_full play --strategy razz.mccfr --hands 20                 # you agains
 cfr_razz_full selfplay --strategy razz.mccfr --hands 5              # watch it play itself
 ```
 
+`--line` gives the betting on the earlier streets (complete lines, separated by `|`); the query prints your
+strategy at every decision of the current street. Stakes: `--ante`, `--bring-in-amount`, `--small-bet`,
+`--big-bet`, `--cap`. A strategy file is refused for other stakes or abstraction.
+
 ### Measuring exploitability: Monte Carlo best response (`BestResponse.h`, `cfr_razz_full br`)
 
 A best response trained by MCCFR against a frozen strategy (`evaluate`) is far too weak for millions of
@@ -286,50 +290,38 @@ tools/solve_razz.sh 10 8      # 10 hours on 8 cores; ABSTRACTION=v2 OUT=razz_lon
 ```
 
 Builds the tool, solves with the best settings found so far (pruning, Linear-CFR discounting), keeps snapshots
-after 1, 2, 4, 8, ... hours, measures each snapshot's exploitability (responder with v3 information) and builds
-the explorer and trainer pages. Interrupt it any time and run the same command again to continue. Memory:
+after 1, 2, 4, 8, ... hours and measures each snapshot's exploitability (responder with v3 information); if the
+razz_explorer repository is next to this one, it also exports the final strategy there and rebuilds its pages. Interrupt it any time and run the same command again to continue. Memory:
 about 1 GB for the solve and 3.5 GB for each measurement.
 
-### Strategy viewer
+### Browser tools: the razz_explorer repository
 
-`cfr_razz_full export --strategy razz.mccfr --out razz_third_street.json` writes the third-street strategy
-of every hand (about 1 MB). Open `tools/viewer/razz_viewer.html` in a browser and load that file: a matrix of
-upcards (yours vs the opponent's, coloured by the mix at the chosen decision) picks the spot, and a grid of the
-91 down-card pairs shows each hand's raise/call/fold frequencies, how often the hand gets to that decision,
-and the numbers for one hand on hover or tap. Red = complete/bet/raise, green = bring-in/call/check, blue = fold.
-
-### Hand explorer
-
-Follow a hand from third street to the end, with both ranges updating:
+The trainer, the hand explorer and the third-street charts are in their own repository, **razz_explorer**
+(next to this one): self-contained HTML pages with a strategy embedded, plus a JavaScript port of the game,
+its information sets and the sixth/seventh-street subgame solvers (checked against the C++ code). This library
+writes their data:
 
 ```sh
-cfr_razz_full export-explorer --strategy razz.mccfr --dir razz_explorer
-python3 tools/viewer/build_explorer.py razz_explorer razz_explorer.html   # one self-contained page, ~4 MB
-python3 tools/viewer/build_explorer.py razz_explorer razz_trainer.html --page trainer
+cfr_razz_full export-explorer --strategy razz.mccfr --dir ../razz_explorer/data/strategy
+cfr_razz_full export --strategy razz.mccfr --out ../razz_explorer/data/third_street.json
+python3 ../razz_explorer/src/build.py
 ```
 
-Open `razz_explorer.html` in a browser. Deal the upcards street by street (or pick random ones), choose each
-action, and the grid shows the acting player's down cards: fill height = how likely each pair still is
-(Bayes: card removal by the visible upcards x the probability of every action that player took), colours =
-what the strategy does with it now. On seventh street each cell averages over the third down card. The page
-reimplements the game's information sets in JavaScript (checked against 29,673 C++ test states); it ignores
-card removal between the two players' hidden cards. Lines the strategy never plays are flagged, and the range
-then shows the hands least unlikely to take them.
+### Results of a long run
 
-### Trainer
+`results/razz_v2_long_run/` has the log of a 4-hour solve of abstraction v2 on an 8-core laptop (11.2 billion
+iterations, 400k to 836k iterations per second as pruning takes hold) and the best-response measurements of
+its snapshots (responder with v3 information):
 
-`razz_trainer.html` (built as above with `--page trainer`) deals you random hands against a bot that samples
-its actions from the strategy, with its own random cards. After each of your decisions it shows what the
-strategy does in your spot: good if it takes your action at least 25% of the time, fine at 5-25%, a mistake
-below 5% (with the strategy's preferred action). You can stop after mistakes and take them back. Session
-totals (hands, small bets won, mistakes) are kept in the browser.
+| Snapshot | Iterations | Exploitability lower bound (small bets per hand) |
+|---|---|---|
+| 1 hour | ~2.4 billion | 0.0123 |
+| 2 hours | ~5 billion | 0.0128 |
+| 4 hours | 11.2 billion | 0.0132 |
 
-Both pages share `tools/viewer/razz_engine.js` (the game, its information sets and the A-5 low evaluation,
-checked against the C++ code).
-
-`--line` gives the betting on the earlier streets (complete lines, separated by `|`); the query prints your
-strategy at every decision of the current street. Stakes: `--ante`, `--bring-in-amount`, `--small-bet`,
-`--big-bet`, `--cap`. A strategy file is refused for other stakes or abstraction.
+The bound does not fall with more solving: it is dominated by the abstraction (a responder that sees more cards
+exploits the blueprint's coarse late-street play), not by convergence. This is what solving sixth and seventh
+street on the fly removes in play.
 
 ## Multi-player razz (`RazzMulti.h`): the rules
 
