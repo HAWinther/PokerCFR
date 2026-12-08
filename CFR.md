@@ -310,7 +310,11 @@ for the fifth-street decisions). Discounted CFR, the pairs of sixth cards in par
 | blueprint on 5th, 6th/7th re-solved (the pages) | 0.50 +- 0.10 | 0.11 |
 | **5th solved (100 iterations), 6th/7th re-solved** | **0.064 +- 0.015** | **0.014** |
 
-Better in all 20 spots. 100 iterations take 6-23 s (median 11) on 2 cores. `RazzResolve.h` plays this way
+Better in all 20 spots. Fewer iterations do as well (first 8 spots: 25 iterations 0.074 +- 0.022, 50: 0.075,
+100: 0.088), so the tools use 25: about 1.6 s on 2 cores. Each iteration does every pair of sixth cards (169)
+for every fifth-street line in one pass: reaches forward, then the endings of each pair of sixth cards in
+batches (`RankRemovalKernel::apply_batch`, all lines and endings at once), then values and regrets backward.
+Sampling the pairs of sixth cards instead was worse at equal time. `RazzResolve.h` plays this way
 (blueprint on 3rd and 4th street, fifth street solved, sixth and seventh street solved, each from the ranges the
 play so far implies); `cfr_razz_full play` and `selfplay` use it (`--resolve-from 6` or `8` for the old ways).
 The browser pages do not solve fifth street yet (too slow in JavaScript as it is).

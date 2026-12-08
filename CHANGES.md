@@ -78,4 +78,7 @@
   0.50 -> 0.064 small bets per hand reaching fifth street (with sixth and seventh street re-solved).
 - `razz/RazzResolve.h` (`Resolver`): plays with fifth, sixth and seventh street solved on the fly, ranges from the
   play so far. `cfr_razz_full play` and `selfplay` use it (`--resolve-from 5|6|8`, `--iterations5`, `--iterations6`).
+- The fifth-street solver does all endings of a pair of sixth cards in one batch (`apply_batch`): 2.3-2.8 times
+  faster; 25 iterations are enough (as good as 100 measured with exact best responses): about 1.6 s on 2 cores.
 - Tests: the fifth-street solver against a simulation with real cards; the resolver plays valid strategies.
+

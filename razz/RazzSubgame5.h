@@ -22,9 +22,11 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <future>
 #include <map>
 #include <memory>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -56,6 +58,8 @@ namespace RAZZ {
 
       int threads = 1;
       bool dcfr = true;
+      int sample = 0;               // > 0: each pass uses this many pairs of sixth cards (at random), weighted up
+      uint64_t seed = 1;
 
       FifthStreetSubgame(const RazzFullParams & params, const StreetGraph & later, const Spot & spot,
                          const std::array<std::vector<double>, 2> & pair_likelihood)
@@ -107,15 +111,6 @@ namespace RAZZ {
           for(int p = 0; p < 2; p++) { for(int k = 0; k < 3; k++) board[size_t(p)][size_t(k)] = S.ups[size_t(p)][size_t(k)]; board[size_t(p)][3] = p == 0 ? x : y; }
           const long long k0 = board_key(board[0]), k1 = board_key(board[1]);
           cx.first6 = k0 != k1 ? (k0 < k1 ? 0 : 1) : 1 - S.bring_in;
-          // sixth-street folds
-          cx.K6.assign(n0 * n1, 0.0);
-          for(size_t i = 0; i < n0; i++) for(size_t j = 0; j < n1; j++) {
-            std::array<int, NRANKS> t{};
-            t[size_t(pairs[0][i].a)]++; t[size_t(pairs[0][i].b)]++; t[size_t(pairs[1][j].a)]++; t[size_t(pairs[1][j].b)]++;
-            double w = cx.C;
-            for(int r = 0; r < NRANKS and w > 0; r++) w *= fall(cx.n[size_t(r)], t[size_t(r)]);
-            cx.K6[i * n1 + j] = w;
-          }
           // seventh cards: (pair, card) -> multiset of three ranks; the multisets each player can hold
           std::map<std::array<int, NRANKS>, int> mid;
           for(int p = 0; p < 2; p++) for(size_t i = 0; i < pairs[size_t(p)].size(); i++) for(int z = 0; z < NRANKS; z++) {
@@ -146,7 +141,8 @@ namespace RAZZ {
           for(int p = 0; p < 2; p++) {
             std::vector<char> can(M, 0);
             for(const auto & h : cx.hands7[size_t(p)]) can[size_t(h.m)] = 1;
-            for(size_t m = 0; m < M; m++) if(can[m]) cx.reach[size_t(p)].push_back(int(m));
+            cx.row[size_t(p)].assign(M, -1);
+            for(size_t m = 0; m < M; m++) if(can[m]) { cx.row[size_t(p)][m] = int(cx.reach[size_t(p)].size()); cx.reach[size_t(p)].push_back(int(m)); }
           }
           for(int p = 0; p < 2; p++) {
             std::vector<RankRemovalKernel::Counts> own, opp;
@@ -154,6 +150,25 @@ namespace RAZZ {
             for(int m : cx.reach[size_t(p)]) { own.push_back(cx.ms[size_t(m)]); lo.push_back(cx.low[size_t(p)][size_t(m)]); }
             for(int m : cx.reach[size_t(1 - p)]) { opp.push_back(cx.ms[size_t(m)]); lp.push_back(cx.low[size_t(1 - p)][size_t(m)]); }
             cx.kernel[size_t(p)] = std::make_shared<RankRemovalKernel>(cx.n, own, lo, opp, lp);
+          }
+          // the down pairs still possible with these sixth cards, for the fold kernels
+          std::array<std::vector<RankRemovalKernel::Counts>, 2> pc;
+          for(int p = 0; p < 2; p++) for(size_t i = 0; i < pairs[size_t(p)].size(); i++) {
+            const auto & q = pairs[size_t(p)][i];
+            if(cx.n[size_t(q.a)] < 1 + (q.a == q.b) or cx.n[size_t(q.b)] < 1) continue;
+            RankRemovalKernel::Counts c{}; c[size_t(q.a)]++; c[size_t(q.b)]++;
+            pc[size_t(p)].push_back(c);
+            cx.valid[size_t(p)].push_back(int(i));
+          }
+          for(int p = 0; p < 2; p++) {
+            cx.A2[size_t(p)].assign(pairs[size_t(p)].size(), 0.0);
+            for(int i : cx.valid[size_t(p)]) {
+              const auto & q = pairs[size_t(p)][size_t(i)];
+              cx.A2[size_t(p)][size_t(i)] = q.a == q.b ? fall(cx.n[size_t(q.a)], 2) : fall(cx.n[size_t(q.a)], 1) * fall(cx.n[size_t(q.b)], 1);
+            }
+            if(not pc[0].empty() and not pc[1].empty())
+              cx.fold_kernel[size_t(p)] = std::make_shared<RankRemovalKernel>(cx.n, pc[size_t(p)], std::vector<uint32_t>(pc[size_t(p)].size(), 0),
+                                                                              pc[size_t(1 - p)], std::vector<uint32_t>(pc[size_t(1 - p)].size(), 0));
           }
           contexts.push_back(std::move(cx));
         }
@@ -177,9 +192,9 @@ namespace RAZZ {
       const std::vector<Pair> & range(int p) const { return pairs[size_t(p)]; }
 
       void solve(int iterations) {
+        if(done == 0) rng.seed(seed);
         for(int it = 0; it < iterations; it++, ++done) {
-          for(int p = 0; p < 2; p++)
-            cfr5(0, p, std::vector<double>(pairs[size_t(p)].size(), 1.0), std::vector<double>(pairs[size_t(1 - p)].size(), 1.0), double(done + 1));
+          for(int p = 0; p < 2; p++) traverse(p, double(done + 1), true);
           if(dcfr) discount(double(done + 1));
         }
       }
@@ -187,9 +202,7 @@ namespace RAZZ {
 
       // Player 0's expected value when both play the current strategies (uniform before any solving)
       double value_now() {
-        frozen = true;
-        const auto v = cfr5(0, 0, std::vector<double>(pairs[0].size(), 1.0), std::vector<double>(pairs[1].size(), 1.0), 1.0);
-        frozen = false;
+        const auto v = traverse(0, 1.0, false);
         double x = 0;
         for(double y : v) x += y;
         return x;
@@ -227,13 +240,16 @@ namespace RAZZ {
         int x = 0, y = 0, first6 = 0;
         double C = 0;
         std::array<int, NRANKS> n{};
-        std::vector<double> K6;
         std::vector<std::array<int, NRANKS>> ms;
         std::vector<double> A;
         std::array<std::vector<uint32_t>, 2> low;
         std::array<std::vector<Hand7>, 2> hands7;
         std::array<std::vector<int>, 2> reach;
-        std::array<std::shared_ptr<RankRemovalKernel>, 2> kernel;
+        std::array<std::vector<int>, 2> row;     // multiset -> its row in reach[p] (-1: p cannot hold it)
+        std::array<std::shared_ptr<RankRemovalKernel>, 2> kernel;     // seventh-card showdowns (multisets of three)
+        std::array<std::shared_ptr<RankRemovalKernel>, 2> fold_kernel;  // sixth-street folds (the down pairs)
+        std::array<std::vector<double>, 2> A2;                          // prod_r (n'_r)_(pair_r) per pair (0: impossible here)
+        std::array<std::vector<int>, 2> valid;                          // the pairs possible with these sixth cards
       };
 
       static double fall(int nn, int t) { double w = 1; for(int i = 0; i < t; i++) w *= double(nn - i); return nn >= t ? w : 0.0; }
@@ -303,65 +319,43 @@ namespace RAZZ {
         for(auto & r : regret6) r *= r > 0 ? float(pos) : 0.5f;
       }
 
-      // Fifth street
-      std::vector<double> cfr5(int t, int p, const std::vector<double> & mine, const std::vector<double> & theirs, double weight) {
-        const auto & nd = tree5[size_t(t)];
+      // One pass for player p (the traverser): reaches forward, then all terminal values of each pair of sixth
+      // cards at once (batched kernels), then values and regrets backward. Returns p's values at the root.
+      std::vector<double> traverse(int p, double weight, bool learn) {
         const int o = 1 - p;
-        if(nd.actor < 0 and nd.folder >= 0) {   // a fold on fifth street
-          std::vector<double> v(pairs[size_t(p)].size(), 0.0);
-          const size_t n0 = pairs[0].size(), n1 = pairs[1].size();
-          for(size_t i = 0; i < n0; i++) for(size_t j = 0; j < n1; j++) {
-            const double w = K5[i * n1 + j];
-            if(w == 0) continue;
-            if(p == 0) v[i] += w * pairs[1][j].f * theirs[j]; else v[j] += w * pairs[0][i].f * theirs[i];
-          }
-          const double u = (nd.folder == p ? -nd.c[p] : nd.c[o]) * norm5;
-          for(size_t h = 0; h < v.size(); h++) v[h] *= u * pairs[size_t(p)][h].f;
-          return v;
-        }
-        if(nd.actor < 0) return sixth(nd.line, p, mine, theirs, weight);
-        const int na = int(nd.actions.size()), ap = nd.actor;
-        const size_t nh = pairs[size_t(ap)].size();
-        std::vector<double> sigma(nh * size_t(na));
-        current(regret5[size_t(t)].data(), nh, na, sigma.data());
-        if(ap == p) {
-          std::vector<std::vector<double>> cv(static_cast<size_t>(na));
-          std::vector<double> v(nh, 0.0);
+        const size_t np = pairs[size_t(p)].size(), no = pairs[size_t(o)].size(), nl = line_contribution.size();
+        // 1. Fifth street forward: both reaches at the end of every line
+        std::vector<std::vector<double>> mineL(nl), theirsL(nl);
+        std::function<void(int, const std::vector<double> &, const std::vector<double> &)> fwd5 = [&](int t, const std::vector<double> & mine, const std::vector<double> & theirs) {
+          const auto & nd = tree5[size_t(t)];
+          if(nd.actor < 0) { if(nd.folder < 0) { mineL[size_t(nd.line)] = mine; theirsL[size_t(nd.line)] = theirs; } return; }
+          const int na = int(nd.actions.size());
+          const size_t nh = pairs[size_t(nd.actor)].size();
+          std::vector<double> sigma(nh * size_t(na));
+          current(regret5[size_t(t)].data(), nh, na, sigma.data());
           for(int a = 0; a < na; a++) {
-            std::vector<double> m2(nh);
-            for(size_t h = 0; h < nh; h++) m2[h] = mine[h] * sigma[h * size_t(na) + size_t(a)];
-            cv[size_t(a)] = cfr5(nd.child[size_t(a)], p, m2, theirs, weight);
-            for(size_t h = 0; h < nh; h++) v[h] += sigma[h * size_t(na) + size_t(a)] * cv[size_t(a)][h];
+            auto m2 = mine, t2 = theirs;
+            auto & r = nd.actor == p ? m2 : t2;
+            for(size_t h = 0; h < nh; h++) r[h] *= sigma[h * size_t(na) + size_t(a)];
+            fwd5(nd.child[size_t(a)], m2, t2);
           }
-          auto & R = regret5[size_t(t)];
-          auto & Sm = sum5[size_t(t)];
-          if(not frozen) for(size_t h = 0; h < nh; h++) for(int a = 0; a < na; a++) {
-            const size_t i = h * size_t(na) + size_t(a);
-            R[i] += cv[size_t(a)][h] - v[h];
-            Sm[i] += weight * weight * mine[h] * sigma[i];
-          }
-          return v;
+        };
+        fwd5(0, std::vector<double>(np, 1.0), std::vector<double>(no, 1.0));
+        // 2. Every pair of sixth cards (or a sample), in parallel: values at the end of each fifth-street line
+        std::vector<int> chosen(contexts.size());
+        for(size_t c = 0; c < chosen.size(); c++) chosen[c] = int(c);
+        double scale = 1;
+        if(learn and sample > 0 and size_t(sample) < chosen.size()) {
+          for(size_t k = 0; k < size_t(sample); k++) std::swap(chosen[k], chosen[k + size_t(rng() % (chosen.size() - k))]);
+          scale = double(chosen.size()) / sample;
+          chosen.resize(size_t(sample));
         }
-        std::vector<double> v(pairs[size_t(p)].size(), 0.0);
-        for(int a = 0; a < na; a++) {
-          std::vector<double> t2(nh);
-          for(size_t h = 0; h < nh; h++) t2[h] = theirs[h] * sigma[h * size_t(na) + size_t(a)];
-          const auto cv = cfr5(nd.child[size_t(a)], p, mine, t2, weight);
-          for(size_t h = 0; h < v.size(); h++) v[h] += cv[h];
-        }
-        return v;
-      }
-      // The end of a fifth-street line: every pair of sixth cards (in parallel)
-      std::vector<double> sixth(int line, int p, const std::vector<double> & mine, const std::vector<double> & theirs, double weight) {
-        const size_t nc = contexts.size();
+        const size_t nc = chosen.size();
         const int T = std::max(1, threads);
-        std::vector<std::vector<double>> part(size_t(T), std::vector<double>(pairs[size_t(p)].size(), 0.0));
+        std::vector<std::vector<std::vector<double>>> part(size_t(T), std::vector<std::vector<double>>(nl, std::vector<double>(np, 0.0)));
         std::atomic<size_t> next{0};
         auto work = [&](int w) {
-          for(size_t c; (c = next++) < nc; ) {
-            const auto v = cfr6(line, int(c), 0, p, mine, theirs, weight);
-            for(size_t h = 0; h < v.size(); h++) part[size_t(w)][h] += v[h];
-          }
+          for(size_t c; (c = next++) < nc; ) context_pass(chosen[c], p, mineL, theirsL, weight, learn, scale, part[size_t(w)]);
         };
         if(T == 1) work(0);
         else {
@@ -370,73 +364,166 @@ namespace RAZZ {
           work(0);
           for(auto & j : jobs) j.get();
         }
-        for(int w = 1; w < T; w++) for(size_t h = 0; h < part[0].size(); h++) part[0][h] += part[size_t(w)][h];
-        return part[0];
-      }
-      std::vector<double> cfr6(int line, int c, int t, int p, const std::vector<double> & mine, const std::vector<double> & theirs, double weight) {
-        const Context & cx = contexts[size_t(c)];
-        const auto & tr = tree6[size_t(line * 2 + cx.first6)];
-        const auto & nd = tr[size_t(t)];
-        const int o = 1 - p;
-        if(nd.actor < 0) {
-          std::vector<double> v(pairs[size_t(p)].size(), 0.0);
-          if(nd.folder >= 0) {   // a fold on sixth street
+        for(int w = 1; w < T; w++) for(size_t l = 0; l < nl; l++) for(size_t h = 0; h < np; h++) part[0][l][h] += part[size_t(w)][l][h];
+        const auto & lineV = part[0];
+        // 3. Fifth street backward
+        std::function<std::vector<double>(int, const std::vector<double> &, const std::vector<double> &)> bwd5 =
+            [&](int t, const std::vector<double> & mine, const std::vector<double> & theirs) -> std::vector<double> {
+          const auto & nd = tree5[size_t(t)];
+          if(nd.actor < 0 and nd.folder < 0) return lineV[size_t(nd.line)];
+          if(nd.actor < 0) {   // a fold on fifth street
+            std::vector<double> v(np, 0.0);
             const size_t n0 = pairs[0].size(), n1 = pairs[1].size();
             for(size_t i = 0; i < n0; i++) for(size_t j = 0; j < n1; j++) {
-              const double w = cx.K6[i * n1 + j];
+              const double w = K5[i * n1 + j];
               if(w == 0) continue;
               if(p == 0) v[i] += w * pairs[1][j].f * theirs[j]; else v[j] += w * pairs[0][i].f * theirs[i];
             }
-            const double u = (nd.folder == p ? -nd.c[p] : nd.c[o]) * norm6;
-            for(size_t h = 0; h < v.size(); h++) v[h] *= u * pairs[size_t(p)][h].f;
+            const double u = (nd.folder == p ? -nd.c[p] : nd.c[o]) * norm5;
+            for(size_t h = 0; h < np; h++) v[h] *= u * pairs[size_t(p)][h].f;
             return v;
           }
-          // the seventh cards and the showdown
-          const size_t M = cx.ms.size();
-          std::vector<double> R(M, 0.0);
-          for(const auto & hh : cx.hands7[size_t(o)]) R[size_t(hh.m)] += pairs[size_t(o)][size_t(hh.pair)].f * theirs[size_t(hh.pair)];
-          const auto & rows = cx.reach[size_t(p)], & cols = cx.reach[size_t(o)];
-          std::vector<double> vin(cols.size()), out;
-          for(size_t b = 0; b < cols.size(); b++) vin[b] = R[size_t(cols[b])] * cx.A[size_t(cols[b])];
-          cx.kernel[size_t(p)]->apply(vin, &out, nullptr);   // + where p wins
-          std::vector<double> w(M, 0.0);
-          for(size_t a = 0; a < rows.size(); a++) w[size_t(rows[a])] = cx.A[size_t(rows[a])] * out[a];
-          const double u = nd.c[0] * cx.C * norm7;   // contributions are equal at a showdown
-          for(const auto & hh : cx.hands7[size_t(p)]) v[size_t(hh.pair)] += w[size_t(hh.m)];
-          for(size_t h = 0; h < v.size(); h++) v[h] *= u * pairs[size_t(p)][h].f;
-          return v;
-        }
-        const int na = int(nd.actions.size()), ap = nd.actor;
-        const size_t nh = pairs[size_t(ap)].size();
-        float * R = &regret6[cell(line, c, nd.decision)];
-        float * Sm = &sum6[cell(line, c, nd.decision)];
-        std::vector<double> sigma(nh * size_t(na));
-        current(R, nh, na, sigma.data());
-        if(ap == p) {
-          std::vector<std::vector<double>> cv(static_cast<size_t>(na));
-          std::vector<double> v(nh, 0.0);
+          const int na = int(nd.actions.size()), ap = nd.actor;
+          const size_t nh = pairs[size_t(ap)].size();
+          std::vector<double> sigma(nh * size_t(na));
+          current(regret5[size_t(t)].data(), nh, na, sigma.data());
+          std::vector<double> v(np, 0.0);
+          if(ap == p) {
+            std::vector<std::vector<double>> cv(static_cast<size_t>(na));
+            for(int a = 0; a < na; a++) {
+              std::vector<double> m2(nh);
+              for(size_t h = 0; h < nh; h++) m2[h] = mine[h] * sigma[h * size_t(na) + size_t(a)];
+              cv[size_t(a)] = bwd5(nd.child[size_t(a)], m2, theirs);
+              for(size_t h = 0; h < nh; h++) v[h] += sigma[h * size_t(na) + size_t(a)] * cv[size_t(a)][h];
+            }
+            if(learn) {
+              auto & R = regret5[size_t(t)];
+              auto & Sm = sum5[size_t(t)];
+              for(size_t h = 0; h < nh; h++) for(int a = 0; a < na; a++) {
+                const size_t i = h * size_t(na) + size_t(a);
+                R[i] += cv[size_t(a)][h] - v[h];
+                Sm[i] += weight * weight * mine[h] * sigma[i];
+              }
+            }
+            return v;
+          }
           for(int a = 0; a < na; a++) {
-            std::vector<double> m2(nh);
-            for(size_t h = 0; h < nh; h++) m2[h] = mine[h] * sigma[h * size_t(na) + size_t(a)];
-            cv[size_t(a)] = cfr6(line, c, nd.child[size_t(a)], p, m2, theirs, weight);
-            for(size_t h = 0; h < nh; h++) v[h] += sigma[h * size_t(na) + size_t(a)] * cv[size_t(a)][h];
-          }
-          if(not frozen) for(size_t h = 0; h < nh; h++) for(int a = 0; a < na; a++) {
-            const size_t i = h * size_t(na) + size_t(a);
-            R[i] += float(cv[size_t(a)][h] - v[h]);
-            Sm[i] += float(weight * weight * mine[h] * sigma[i]);
+            std::vector<double> t2(nh);
+            for(size_t h = 0; h < nh; h++) t2[h] = theirs[h] * sigma[h * size_t(na) + size_t(a)];
+            const auto cv = bwd5(nd.child[size_t(a)], mine, t2);
+            for(size_t h = 0; h < np; h++) v[h] += cv[h];
           }
           return v;
-        }
-        std::vector<double> v(pairs[size_t(p)].size(), 0.0);
-        for(int a = 0; a < na; a++) {
-          std::vector<double> t2(nh);
-          for(size_t h = 0; h < nh; h++) t2[h] = theirs[h] * sigma[h * size_t(na) + size_t(a)];
-          const auto cv = cfr6(line, c, nd.child[size_t(a)], p, mine, t2, weight);
-          for(size_t h = 0; h < v.size(); h++) v[h] += cv[h];
-        }
-        return v;
+        };
+        return bwd5(0, std::vector<double>(np, 1.0), std::vector<double>(no, 1.0));
       }
+
+      // One pair of sixth cards: for every fifth-street line, the opponent's reach at each sixth-street ending,
+      // the endings' values in two batches (folds, showdowns), then values and regrets backward
+      void context_pass(int c, int p, const std::vector<std::vector<double>> & mineL, const std::vector<std::vector<double>> & theirsL,
+                        double weight, bool learn, double scale, std::vector<std::vector<double>> & out) {
+        const Context & cx = contexts[size_t(c)];
+        const int o = 1 - p;
+        const size_t np = pairs[size_t(p)].size(), no = pairs[size_t(o)].size(), nl = line_contribution.size();
+        struct End { size_t line; int t; bool fold; };
+        std::vector<End> ends;
+        std::vector<std::vector<double>> reach;
+        for(size_t l = 0; l < nl; l++) {
+          if(mineL[l].empty()) continue;
+          const auto & tr = tree6[l * 2 + size_t(cx.first6)];
+          std::function<void(int, const std::vector<double> &)> fwd = [&](int t, const std::vector<double> & theirs) {
+            const auto & nd = tr[size_t(t)];
+            if(nd.actor < 0) { ends.push_back({l, t, nd.folder >= 0}); reach.push_back(theirs); return; }
+            const int na = int(nd.actions.size());
+            if(nd.actor == p) { for(int a = 0; a < na; a++) fwd(nd.child[size_t(a)], theirs); return; }
+            std::vector<double> sigma(no * size_t(na));
+            current(&regret6[cell(int(l), c, nd.decision)], no, na, sigma.data());
+            for(int a = 0; a < na; a++) {
+              std::vector<double> t2(no);
+              for(size_t h = 0; h < no; h++) t2[h] = theirs[h] * sigma[h * size_t(na) + size_t(a)];
+              fwd(nd.child[size_t(a)], t2);
+            }
+          };
+          fwd(0, theirsL[l]);
+        }
+        const size_t E = ends.size();
+        std::vector<double> val(E * np, 0.0);
+        std::vector<size_t> fi, si;
+        for(size_t e = 0; e < E; e++) (ends[e].fold ? fi : si).push_back(e);
+        if(not fi.empty() and cx.fold_kernel[size_t(p)]) {
+          const size_t K = fi.size();
+          const auto & vo = cx.valid[size_t(o)], & vp = cx.valid[size_t(p)];
+          std::vector<double> in(vo.size() * K), res(vp.size() * K);
+          for(size_t k = 0; k < K; k++) for(size_t j = 0; j < vo.size(); j++) { const size_t q = size_t(vo[j]); in[j * K + k] = pairs[size_t(o)][q].f * cx.A2[size_t(o)][q] * reach[fi[k]][q]; }
+          cx.fold_kernel[size_t(p)]->apply_batch(in.data(), K, res.data(), false);
+          for(size_t k = 0; k < K; k++) {
+            const auto & nd = tree6[ends[fi[k]].line * 2 + size_t(cx.first6)][size_t(ends[fi[k]].t)];
+            const double u = (nd.folder == p ? -nd.c[p] : nd.c[o]) * norm6 * cx.C;
+            for(size_t i = 0; i < vp.size(); i++) { const size_t h = size_t(vp[i]); val[fi[k] * np + h] = u * pairs[size_t(p)][h].f * cx.A2[size_t(p)][h] * res[i * K + k]; }
+          }
+        }
+        if(not si.empty()) {
+          const size_t K = si.size();
+          const auto & rows = cx.reach[size_t(p)], & cols = cx.reach[size_t(o)];
+          thread_local std::vector<double> in, res, rk;
+          in.assign(cols.size() * K, 0.0);
+          res.resize(rows.size() * K);
+          rk.resize(no * K);   // the opponent's reach per pair, ending-major -> pair-major
+          for(size_t k = 0; k < K; k++) { const auto & r = reach[si[k]]; for(size_t j = 0; j < no; j++) rk[j * K + k] = r[j] * pairs[size_t(o)][j].f; }
+          const auto & ocol = cx.row[size_t(o)];
+          for(const auto & hh : cx.hands7[size_t(o)]) {
+            double * dst = &in[size_t(ocol[size_t(hh.m)]) * K];
+            const double * src = &rk[size_t(hh.pair) * K];
+            for(size_t k = 0; k < K; k++) dst[k] += src[k];
+          }
+          for(size_t b = 0; b < cols.size(); b++) { const double A = cx.A[size_t(cols[b])]; for(size_t k = 0; k < K; k++) in[b * K + k] *= A; }
+          cx.kernel[size_t(p)]->apply_batch(in.data(), K, res.data(), true);   // + where p wins
+          for(size_t a = 0; a < rows.size(); a++) { const double A = cx.A[size_t(rows[a])]; for(size_t k = 0; k < K; k++) res[a * K + k] *= A; }
+          const auto & prow = cx.row[size_t(p)];
+          for(const auto & hh : cx.hands7[size_t(p)]) { const double * src = &res[size_t(prow[size_t(hh.m)]) * K]; for(size_t k = 0; k < K; k++) val[si[k] * np + size_t(hh.pair)] += src[k]; }
+          for(size_t k = 0; k < K; k++) {
+            const auto & nd = tree6[ends[si[k]].line * 2 + size_t(cx.first6)][size_t(ends[si[k]].t)];
+            const double u = nd.c[0] * cx.C * norm7;
+            for(size_t h = 0; h < np; h++) val[si[k] * np + h] *= u * pairs[size_t(p)][h].f;
+          }
+        }
+        if(scale != 1) for(double & x : val) x *= scale;   // a sample of the pairs of sixth cards: weighted up
+        size_t e = 0;
+        for(size_t l = 0; l < nl; l++) {
+          if(mineL[l].empty()) continue;
+          const auto & tr = tree6[l * 2 + size_t(cx.first6)];
+          std::function<std::vector<double>(int, const std::vector<double> &)> bwd = [&](int t, const std::vector<double> & mine) -> std::vector<double> {
+            const auto & nd = tr[size_t(t)];
+            if(nd.actor < 0) { const size_t k = e++; return std::vector<double>(val.begin() + std::ptrdiff_t(k * np), val.begin() + std::ptrdiff_t((k + 1) * np)); }
+            const int na = int(nd.actions.size());
+            std::vector<double> v(np, 0.0);
+            if(nd.actor != p) {
+              for(int a = 0; a < na; a++) { const auto cv = bwd(nd.child[size_t(a)], mine); for(size_t h = 0; h < np; h++) v[h] += cv[h]; }
+              return v;
+            }
+            float * R = &regret6[cell(int(l), c, nd.decision)];
+            float * Sm = &sum6[cell(int(l), c, nd.decision)];
+            std::vector<double> sigma(np * size_t(na));
+            current(R, np, na, sigma.data());
+            std::vector<std::vector<double>> cv(static_cast<size_t>(na));
+            for(int a = 0; a < na; a++) {
+              std::vector<double> m2(np);
+              for(size_t h = 0; h < np; h++) m2[h] = mine[h] * sigma[h * size_t(na) + size_t(a)];
+              cv[size_t(a)] = bwd(nd.child[size_t(a)], m2);
+              for(size_t h = 0; h < np; h++) v[h] += sigma[h * size_t(na) + size_t(a)] * cv[size_t(a)][h];
+            }
+            if(learn) for(size_t h = 0; h < np; h++) for(int a = 0; a < na; a++) {
+              const size_t i = h * size_t(na) + size_t(a);
+              R[i] += float(cv[size_t(a)][h] - v[h]);
+              Sm[i] += float(weight * weight * mine[h] * sigma[i]);
+            }
+            return v;
+          };
+          const auto v = bwd(0, mineL[l]);
+          for(size_t h = 0; h < np; h++) out[l][h] += v[h];
+        }
+      }
+
       template <class T> static void current(const T * R, size_t nh, int na, double * out) {
         for(size_t h = 0; h < nh; h++) {
           double tot = 0;
@@ -465,7 +552,7 @@ namespace RAZZ {
       std::vector<float> regret6, sum6;
       size_t stride = 0;
       int done = 0;
-      bool frozen = false;
+      std::mt19937_64 rng{1};
   };
 
 }

@@ -9,7 +9,7 @@
 //                          [--line "i C c | b c"]   (with --up "2 5 7" --opp-up "K 9 Q" for later streets; 7th: --down A34)
 //   cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for the third-street charts in web/)
 //   cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir web/data/strategy]   (for the explorer and trainer in web/)
-//   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8] [--iterations5 100] [--iterations6 120]
+//   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8] [--iterations5 25] [--iterations6 120]
 //   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8]
 //     the bot: the blueprint on 3rd/4th street, fifth street solved on the fly (RazzSubgame5.h), sixth and seventh
 //     street solved on the fly (RazzSubgame6.h); --resolve-from 6: from sixth street only; 8: the blueprint only
@@ -345,7 +345,7 @@ int main(int argc, char ** argv) {
                  "                         later streets: --up \"2 5 7\" --opp-up \"K 9 Q\"; seventh street: --down A34\n"
                  "  cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for the third-street charts in web/)\n"
                  "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir web/data/strategy]   (for the explorer and trainer in web/)\n"
-                 "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8] [--iterations5 100] [--iterations6 120]\n"
+                 "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8] [--iterations5 25] [--iterations6 120]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8]\n"
                  "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]\n"
                  "              --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin\n"
@@ -531,7 +531,7 @@ int main(int argc, char ** argv) {
       solver.load(file);
       RAZZ::Resolver resolver(game, solver);
       resolver.from_street = std::stoi(get(opt, "resolve-from", "5"));
-      resolver.iterations5 = std::stoi(get(opt, "iterations5", "100"));
+      resolver.iterations5 = std::stoi(get(opt, "iterations5", "25"));
       resolver.iterations6 = std::stoi(get(opt, "iterations6", "120"));
       if(opt.count("threads") and threads > 0) resolver.threads = threads;
       const int hands = std::stoi(get(opt, "hands", "10"));

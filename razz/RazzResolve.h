@@ -30,7 +30,7 @@ namespace RAZZ {
     public:
       using Game = RazzFullGame;
       int from_street = 5;          // 5: solve from fifth street; 6: from sixth street; 8: never
-      int iterations5 = 100, iterations6 = 120;
+      int iterations5 = 25, iterations6 = 120;
       int threads = int(std::max(1u, std::thread::hardware_concurrency()));
       double floor = 1e-6;          // smallest action probability when updating a range (as the pages)
       double last_solve_seconds = 0;

@@ -163,6 +163,39 @@ namespace RAZZ {
         }
       }
 
+      // K vectors at once (much faster per vector): v[y * K + j] -> out[x * K + j], signed or unsigned
+      void apply_batch(const double * v, size_t K, double * out, bool want_signed) const {
+        const size_t nb = start.size() - 1;
+        thread_local std::vector<double> prefix;
+        prefix.resize((order.size() + nb) * K);
+        double * P = prefix.data();
+        for(size_t b = 0; b < nb; b++) {
+          double * Q = P + (start[b] + b) * K;
+          for(size_t j = 0; j < K; j++) Q[j] = 0;
+          for(size_t k = start[b]; k < start[b + 1]; k++) {
+            const double * src = v + size_t(order[k]) * K;
+            double * prev = Q + (k - start[b]) * K, * cur = prev + K;
+            for(size_t j = 0; j < K; j++) cur[j] = prev[j] + src[j];
+          }
+        }
+        const size_t nx = term_start.size() - 1;
+        for(size_t x = 0; x < nx; x++) {
+          double * o = out + x * K;
+          for(size_t j = 0; j < K; j++) o[j] = 0;
+          for(size_t k = term_start[x]; k < term_start[x + 1]; k++) {
+            const Term & t = terms[k];
+            const double c = t.coef;
+            const double * Q = P + size_t(t.base) * K;
+            const double * tot = Q + size_t(t.len) * K;
+            if(want_signed) {
+              const double * le = Q + size_t(t.le) * K, * lt = Q + size_t(t.lt) * K;
+              for(size_t j = 0; j < K; j++) o[j] += c * ((tot[j] - le[j]) - lt[j]);
+            } else
+              for(size_t j = 0; j < K; j++) o[j] += c * tot[j];
+          }
+        }
+      }
+
     private:
       struct Term { double coef; uint32_t base, len, lt, le; };   // base: the bucket's running totals in prefix
       std::array<int, R> n{};
