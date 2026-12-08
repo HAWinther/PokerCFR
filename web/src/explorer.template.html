@@ -155,7 +155,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
           <div id="summary" class="dl"></div>
           <div class="hgrid-wrap"><div class="hgrid" id="hgrid"></div></div>
           <div class="note" id="gridnote"></div>
-          <label class="note" for="opt-exact" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="opt-exact" checked> Solve sixth and seventh street exactly (both ranges, every card) instead of using the blueprint</label>
+          <label class="note" for="opt-exact" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="opt-exact" checked> Solve fifth, sixth and seventh street on the fly (both ranges, every card) instead of using the blueprint</label>
           <div class="detail" id="detail"></div>
         </section>
       </div>
@@ -205,12 +205,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   // Probabilities below FLOOR count as FLOOR when updating a range, so that a line the strategy never takes
   // still leaves the hands least unlikely to take it (instead of an empty range).
   const FLOOR = 1e-6;
-  // Sixth and seventh street solved exactly on the fly (RazzEngine.SixthStreet; seventh street alone if that
-  // fails), in a background worker, cached per hand history
-  const ITER6 = 120, ITER7 = 100;
+  // Fifth street solved on the fly (RazzEngine.FifthStreet, on several workers; the seventh street as a showdown
+  // there), then sixth and seventh street exactly (RazzEngine.SixthStreet; seventh street alone if that fails),
+  // in background workers, cached per hand history
+  const ITER5 = 25, MINW5 = 1e-4, ITER6 = 120, ITER7 = 100;
   const solCache = new Map();
   let exact = true;
   function stratFor(ctx, s, pl, hid) {
+    if (ctx && s.street === 5 && ctx.sol5) { const p = ctx.sol5.strategy(pl, ctx.path5, hid); if (p) return { p, visited: true, exact: 5 }; }
     if (ctx && s.street >= 6 && ctx.sol6) { const p = ctx.sol6.strategy(pl, ctx.path6, hid); if (p) return { p, visited: true, exact: 6 }; }
     if (ctx && s.street === 7 && ctx.sol7) { const p = ctx.sol7.strategy(pl, ctx.path7, hid); if (p) return { p, visited: true, exact: 7 }; }
     return E.strategy(s, pl, hid);
@@ -221,8 +223,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     if (c && c !== "pending") return c;
     if (!c) {
       solCache.set(key, "pending");
-      RazzEngine.solveAsync({ kind, later: E.manifest.graphs.later, params: E.params, spot: { ups: s.ups, contribution: s.c[0], first: s.first },
-        L: [Array.from(Lk[0]), Array.from(Lk[1])], include: [[], []], iterations: kind === 6 ? ITER6 : ITER7 })
+      RazzEngine.solveAsync({ kind, later: E.manifest.graphs.later, params: E.params, spot: { ups: s.ups, contribution: s.c[0], first: s.first, bringIn: s.bringIn },
+        L: [Array.from(Lk[0]), Array.from(Lk[1])], include: [[], []], minWeight: MINW5, iterations: kind === 5 ? ITER5 : kind === 6 ? ITER6 : ITER7 })
         .then(sol => solCache.set(key, sol))
         .catch(err => { console.error(err); solCache.set(key, null); })
         .finally(render);
@@ -230,7 +232,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     return null;
   }
   function replay(upTo = steps.length) {
-    const ctx = { sol6: null, sol7: null, path6: [], path7: [], solving: 0 };
+    const ctx = { sol5: null, sol6: null, sol7: null, path5: [], path6: [], path7: [], solving: 0 };
     let s = null; const Lk = [new Float64Array(91).fill(1), new Float64Array(91).fill(1)], L7 = [new Float64Array(91 * 13).fill(1), new Float64Array(91 * 13).fill(1)];
     const freqs = [];   // per step: how often the actor's range takes the chosen action (null for deals)
     const start = (kind, i) => {
@@ -243,6 +245,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       if (st.type === "start") { s = E.newHand(st.r[0], st.r[1], st.bi); freqs.push(null); }
       else if (st.type === "deal") {
         s = E.deal(s, st.r[0], st.r[1]); freqs.push(null);
+        if (exact && s.street === 5) start(5, i);
         if (exact && s.street === 6) start(6, i);
       }
       else {
@@ -259,6 +262,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         }
         freqs.push({ pl, f: den > 0 ? num / den : 0 });
         const prev = s.street;
+        if (s.street === 5) ctx.path5.push(st.ch);
         if (s.street >= 6) ctx.path6.push(st.ch);
         if (s.street === 7) ctx.path7.push(st.ch);
         s = E.apply(s, st.ch);
@@ -404,8 +408,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     const strat = pl === acting;
     const acts = strat ? E.actions(s) : "";
     const hs = new Array(91);
-    $("gtitle").textContent = `${NAME[pl]}'s range` + (strat ? " and strategy" : "") + ((s.street >= 6 && r.ctx.sol6) || (s.street === 7 && r.ctx.sol7) ? " (exact on-the-fly solution)" : "");
-    $("gridnote").textContent = (r.solving ? `Solving ${r.solving === 6 ? "sixth and seventh street" : "seventh street"} exactly for both ranges (${r.solving === 6 ? "a few seconds" : "about a second"}); meanwhile the blueprint is shown. ` : "") + (strat ? "Colours: the action mix of each pair. " : "Not to act now: grey shows the range only. ")
+    $("gtitle").textContent = `${NAME[pl]}'s range` + (strat ? " and strategy" : "") + ((s.street === 5 && r.ctx.sol5) || (s.street >= 6 && r.ctx.sol6) || (s.street === 7 && r.ctx.sol7) ? " (on-the-fly solution)" : "");
+    $("gridnote").textContent = (r.solving ? `Solving ${r.solving === 5 ? "fifth street" : r.solving === 6 ? "sixth and seventh street" : "seventh street"} for both ranges (${r.solving === 5 ? "several seconds" : r.solving === 6 ? "a few seconds" : "about a second"}); meanwhile the blueprint is shown. ` : "") + (strat ? "Colours: the action mix of each pair. " : "Not to act now: grey shows the range only. ")
       + "Fill height: how likely the pair still is, relative to the most likely one (pairs with at least 0.2% of the range always show a sliver)." + (s.street >= 7 ? " On seventh street each cell averages over the third down card." : "")
       + ` Hatched: never reached in training (shown as an even mix).`;
     el.innerHTML = "";

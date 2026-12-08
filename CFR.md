@@ -317,7 +317,11 @@ batches (`RankRemovalKernel::apply_batch`, all lines and endings at once), then 
 Sampling the pairs of sixth cards instead was worse at equal time. `RazzResolve.h` plays this way
 (blueprint on 3rd and 4th street, fifth street solved, sixth and seventh street solved, each from the ranges the
 play so far implies); `cfr_razz_full play` and `selfplay` use it (`--resolve-from 6` or `8` for the old ways).
-The browser pages do not solve fifth street yet (too slow in JavaScript as it is).
+The browser pages do the same (`RazzEngine.FifthStreet`, checked against the C++ solver: fifth-street strategies
+equal to 1e-11): the pairs of sixth cards are split over several Web Workers (`navigator.hardwareConcurrency - 1`,
+at most 8) and the page runs fifth street itself (`solveWith`), 25 iterations. JavaScript is about 7 times slower
+than the C++ kernels (no SIMD): about 1.8 s per iteration on one core at full ranges, so roughly 5-10 s on an
+8-core machine (25 s with a single worker); pairs below 1e-4 of the largest weight are left out.
 
 ### Long solves on a bigger machine (`tools/solve_razz.sh`)
 

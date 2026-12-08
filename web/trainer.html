@@ -128,7 +128,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         <div class="opts">
           <label for="opt-stop"><input type="checkbox" id="opt-stop" checked> Stop after a mistake so I can take it back</label>
           <label for="opt-hint"><input type="checkbox" id="opt-hint"> Show the strategy on the buttons before I act</label>
-          <label for="opt-exact"><input type="checkbox" id="opt-exact" checked> Solve sixth and seventh street exactly for each hand (the bot and the grading use it)</label>
+          <label for="opt-exact"><input type="checkbox" id="opt-exact" checked> Solve fifth, sixth and seventh street on the fly for each hand (the bot and the grading use it)</label>
         </div>
       </section>
       <section class="panel">
@@ -455,6 +455,20 @@ const RazzEngine = (() => {
   // hidden = [down, down] (6th) or [down, down, seventh card] (7th). Returns probabilities, or null.
   function solution(sol) {
     const tree = sol.tree;
+    if (sol.kind === 5) {   // fifth street: strategy(pl, path on fifth street, [down ranks])
+      const idx = [new Map(), new Map()];
+      sol.pairs.forEach((ps, p) => ps.forEach((q, k) => idx[p].set(q.join(","), k)));
+      return {
+        kind: 5,
+        strategy(pl, path, hidden) {
+          let t = 0;
+          for (const ch of path) { const n = tree[t]; if (!n.actions) return null; const a = n.actions.indexOf(ch); if (a < 0) return null; t = n.child[a]; }
+          if (tree[t].actor !== pl) return null;
+          const k = idx[pl].get([Math.min(hidden[0], hidden[1]), Math.max(hidden[0], hidden[1])].join(","));
+          return k === undefined ? null : averageOf(sol.sum[t], k, tree[t].actions.length);
+        },
+      };
+    }
     const walk = path => {
       let t = 0;
       for (const ch of path) {
@@ -526,7 +540,24 @@ const RazzEngine = (() => {
     });
     const C = Float64Array.from(coef), B = Int32Array.from(base), Ln = Int32Array.from(len), LT = Int32Array.from(lt), LE = Int32Array.from(le), TS = Int32Array.from(termStart);
     const ord = Int32Array.from(order), P = new Float64Array(order.length + nb), nx = own.length;
+    let PB = new Float64Array(0);
     return {
+      // K vectors at once: v[y * K + j] -> out[x * K + j] (signed, or unsigned)
+      applyBatch(v, K, out, signed) {
+        const need = (order.length + nb) * K; if (PB.length < need) PB = new Float64Array(need);
+        for (let b = 0; b < nb; b++) {
+          const q = (start[b] + b) * K; for (let j = 0; j < K; j++) PB[q + j] = 0;
+          for (let k = start[b]; k < start[b + 1]; k++) { const src = ord[k] * K, prev = q + (k - start[b]) * K, cur = prev + K; for (let j = 0; j < K; j++) PB[cur + j] = PB[prev + j] + v[src + j]; }
+        }
+        for (let x = 0; x < nx; x++) {
+          const o = x * K; for (let j = 0; j < K; j++) out[o + j] = 0;
+          for (let k = TS[x], e = TS[x + 1]; k < e; k++) {
+            const c = C[k], q = B[k] * K, tot = q + Ln[k] * K;
+            if (signed) { const le = q + LE[k] * K, lt = q + LT[k] * K; for (let j = 0; j < K; j++) out[o + j] += c * ((PB[tot + j] - PB[le + j]) - PB[lt + j]); }
+            else for (let j = 0; j < K; j++) out[o + j] += c * PB[tot + j];
+          }
+        }
+      },
       apply(v, signedOut, unsignedOut) {
         for (let b = 0; b < nb; b++) { let s = 0; const o = start[b] + b; P[o] = 0; for (let k = start[b]; k < start[b + 1]; k++) { s += v[ord[k]]; P[o + k - start[b] + 1] = s; } }
         if (signedOut) for (let x = 0; x < nx; x++) {
@@ -688,14 +719,309 @@ const RazzEngine = (() => {
       },
     };
   }
+  // Fifth street solved on the fly (the C++ RazzSubgame5.h, batched): fifth- and sixth-street betting with exact cards
+  // (both players' down pairs, all pairs of sixth cards, card removal), then the seventh cards and the showdown without
+  // seventh-street betting (sixth and seventh street are re-solved when they come). spot = {ups: [[3 ranks], [3 ranks]],
+  // contribution, first, bringIn}; L: the pair likelihoods (91 each). minWeight: pairs below this share of the
+  // largest weight are left out (include: pairs [a, b] kept anyway).
+  // subset: which pairs of sixth cards (indices into all of them, in order) this copy works on (null: all) - the pages
+  // split them over several workers (FifthStreetParallel) and keep fifth street itself on the page.
+  function FifthStreet(later, params, spot, L, minWeight = 0, include = [[], []], subset = null) {
+    const fall = (m, t) => { if (m < t) return 0; let w = 1; for (let i = 0; i < t; i++) w *= m - i; return w; };
+    const n = new Array(13).fill(4);
+    for (const u of spot.ups) for (const r of u) n[r]--;
+    const unseen = n.reduce((x, y) => x + y, 0);
+    const pairs = [[], []];
+    for (let p = 0; p < 2; p++) {
+      const keep = new Set((include[p] || []).map(r => Math.min(r[0], r[1]) + "," + Math.max(r[0], r[1])));
+      const list = []; let mx = 0;
+      for (let a = 0; a < 13; a++) for (let b = a; b < 13; b++) {
+        const l = L[p][pairIdx(a, b)];
+        if (!(l > 0) || n[a] < 1 + (a === b) || n[b] < 1) continue;
+        const w = l * (a === b ? fall(n[a], 2) : n[a] * n[b]); mx = Math.max(mx, w);
+        list.push({ a, b, k: pairIdx(a, b), f: l / (a === b ? 2 : 1), w });
+      }
+      for (const q of list) if (q.w >= minWeight * mx || keep.has(q.a + "," + q.b)) pairs[p].push(q);
+      if (!pairs[p].length) throw new Error("empty range");
+    }
+    const n0 = pairs[0].length, n1 = pairs[1].length, np = [n0, n1];
+    const K5 = new Float64Array(n0 * n1); let Z = 0;
+    for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) {
+      const t = new Array(13).fill(0); t[pairs[0][i].a]++; t[pairs[0][i].b]++; t[pairs[1][j].a]++; t[pairs[1][j].b]++;
+      let w = 1; for (let r = 0; r < 13 && w > 0; r++) if (t[r]) w *= fall(n[r], t[r]);
+      K5[i * n1 + j] = w; Z += pairs[0][i].f * pairs[1][j].f * w;
+    }
+    const norm5 = 1 / Z, norm6 = norm5 / ((unseen - 4) * (unseen - 5)), norm7 = norm6 / ((unseen - 6) * (unseen - 7));
+    // trees: fifth street; one sixth-street tree per fifth-street line and first actor
+    const tree5 = [], lineC = [], tree6 = [];
+    function build5(g, c0, c1) {
+      const id = tree5.length; tree5.push(null);
+      const nd = later.nodes[g], actor = nd.actor === 0 ? spot.first : 1 - spot.first, child = [];
+      for (let a = 0; a < nd.actions.length; a++) {
+        const ch = nd.actions[a], c = [c0, c1], top = Math.max(c0, c1);
+        if (ch === "f") { tree5.push({ actor: -1, folder: actor, c: [c0, c1] }); child.push(tree5.length - 1); continue; }
+        if (ch === "b" || ch === "r") c[actor] = top + params.big_bet;
+        if (ch === "c") c[actor] = top;
+        if (nd.next[a] >= 0) child.push(build5(nd.next[a], c[0], c[1]));
+        else { tree5.push({ actor: -1, folder: -1, line: lineC.length, c }); lineC.push(c[0]); child.push(tree5.length - 1); }
+      }
+      tree5[id] = { actor, actions: nd.actions, child, c: [c0, c1], folder: -1 };
+      return id;
+    }
+    build5(0, spot.contribution, spot.contribution);
+    let decisions6 = 0;
+    for (let l = 0; l < lineC.length; l++) for (let f6 = 0; f6 < 2; f6++) {
+      const tr = []; let dec = 0;
+      const build6 = (g, c0, c1) => {
+        const id = tr.length; tr.push(null);
+        const nd = later.nodes[g], actor = nd.actor === 0 ? f6 : 1 - f6, myDec = dec++, child = [];
+        for (let a = 0; a < nd.actions.length; a++) {
+          const ch = nd.actions[a], c = [c0, c1], top = Math.max(c0, c1);
+          if (ch === "f") { tr.push({ actor: -1, folder: actor, c: [c0, c1] }); child.push(tr.length - 1); continue; }
+          if (ch === "b" || ch === "r") c[actor] = top + params.big_bet;
+          if (ch === "c") c[actor] = top;
+          if (nd.next[a] >= 0) child.push(build6(nd.next[a], c[0], c[1]));
+          else { tr.push({ actor: -1, folder: -1, c }); child.push(tr.length - 1); }
+        }
+        tr[id] = { actor, actions: nd.actions, child, c: [c0, c1], folder: -1, dec: myDec };
+        return id;
+      };
+      build6(0, lineC[l], lineC[l]);
+      tree6[l * 2 + f6] = tr; decisions6 = dec;
+    }
+    // contexts: every pair of sixth cards
+    const contexts = [];
+    const all = [];
+    for (let x = 0; x < 13; x++) for (let y = 0; y < 13; y++) if (n[x] >= 1 && n[y] >= 1 + (x === y)) all.push([x, y]);
+    for (const [x, y] of subset ? subset.map(i => all[i]) : all) {
+      const nn = n.slice(); nn[x]--; nn[y]--;
+      const board = [[...spot.ups[0], x], [...spot.ups[1], y]];
+      const k0 = boardKey(board[0]), k1 = boardKey(board[1]);
+      const cx = { C: n[x] * (n[y] - (x === y)), n: nn, first6: k0 !== k1 ? (k0 < k1 ? 0 : 1) : 1 - spot.bringIn,
+        ms: [], A: null, hands7: [[], []], reach: [[], []], row: [null, null], kernel: [null, null], foldKernel: [null, null], A2: [null, null], valid: [[], []] };
+      const mid = new Map();
+      for (let p = 0; p < 2; p++) pairs[p].forEach((q, i) => {
+        if (nn[q.a] < 1 + (q.a === q.b) || nn[q.b] < 1) return;
+        for (let z = 0; z < 13; z++) {
+          if (nn[z] - (q.a === z) - (q.b === z) <= 0) continue;
+          const r3 = [q.a, q.b, z].sort((u, v) => u - v), key = r3[0] * 169 + r3[1] * 13 + r3[2];
+          let id = mid.get(key);
+          if (id === undefined) { id = cx.ms.length; mid.set(key, id); const cnt = new Array(13).fill(0); for (const r of r3) cnt[r]++; cx.ms.push(cnt); }
+          cx.hands7[p].push({ pair: i, m: id });
+        }
+      });
+      const M = cx.ms.length; if (!M) continue;
+      cx.A = new Float64Array(M);
+      const low = [new Array(M), new Array(M)];
+      for (let m = 0; m < M; m++) {
+        let w = 1; for (let r = 0; r < 13; r++) if (cx.ms[m][r]) w *= fall(nn[r], cx.ms[m][r]); cx.A[m] = w;
+        const rs = []; cx.ms[m].forEach((k, r) => { for (let i = 0; i < k; i++) rs.push(r); });
+        for (let p = 0; p < 2; p++) low[p][m] = lowValue([...rs, ...board[p]]);
+      }
+      for (let p = 0; p < 2; p++) {
+        const can = new Uint8Array(M); for (const h of cx.hands7[p]) can[h.m] = 1;
+        cx.row[p] = new Int32Array(M).fill(-1);
+        for (let m = 0; m < M; m++) if (can[m]) { cx.row[p][m] = cx.reach[p].length; cx.reach[p].push(m); }
+      }
+      for (let p = 0; p < 2; p++) cx.kernel[p] = removalKernel(nn, cx.reach[p].map(m => cx.ms[m]), cx.reach[p].map(m => low[p][m]), cx.reach[1 - p].map(m => cx.ms[m]), cx.reach[1 - p].map(m => low[1 - p][m]));
+      const pc = [[], []];
+      for (let p = 0; p < 2; p++) pairs[p].forEach((q, i) => {
+        if (nn[q.a] < 1 + (q.a === q.b) || nn[q.b] < 1) return;
+        const c = new Array(13).fill(0); c[q.a]++; c[q.b]++; pc[p].push(c); cx.valid[p].push(i);
+      });
+      for (let p = 0; p < 2; p++) {
+        cx.A2[p] = new Float64Array(pairs[p].length);
+        for (const i of cx.valid[p]) { const q = pairs[p][i]; cx.A2[p][i] = q.a === q.b ? fall(nn[q.a], 2) : nn[q.a] * nn[q.b]; }
+        if (pc[0].length && pc[1].length) cx.foldKernel[p] = removalKernel(nn, pc[p], pc[p].map(() => 0), pc[1 - p], pc[1 - p].map(() => 0));
+      }
+      contexts.push(cx);
+    }
+    const NL = lineC.length, NC = contexts.length, stride = Math.max(n0, n1) * 3;
+    const cell = (l, c, dec) => ((l * NC + c) * decisions6 + dec) * stride;
+    const regret6 = new Float32Array(NL * NC * decisions6 * stride), sum6 = new Float32Array(regret6.length);
+    const regret5 = tree5.map(t => t.actor >= 0 ? new Float64Array(np[t.actor] * t.actions.length) : null);
+    const sum5 = tree5.map(t => t.actor >= 0 ? new Float64Array(np[t.actor] * t.actions.length) : null);
+    const current = (R, off, nh, na, out) => {
+      for (let h = 0; h < nh; h++) {
+        let s = 0; for (let a = 0; a < na; a++) s += Math.max(0, R[off + h * na + a]);
+        for (let a = 0; a < na; a++) out[h * na + a] = s > 0 ? Math.max(0, R[off + h * na + a]) / s : 1 / na;
+      }
+    };
+    function contextPass(c, p, mineL, theirsL, weight, learn, out) {
+      const cx = contexts[c], o = 1 - p, NP = np[p], NO = np[o];
+      const ends = [], reach = [];
+      for (let l = 0; l < NL; l++) {
+        const tr = tree6[l * 2 + cx.first6];
+        const fwd = (t, theirs) => {
+          const nd = tr[t];
+          if (nd.actor < 0) { ends.push({ l, t, fold: nd.folder >= 0 }); reach.push(theirs); return; }
+          const na = nd.actions.length;
+          if (nd.actor === p) { for (let a = 0; a < na; a++) fwd(nd.child[a], theirs); return; }
+          const sig = new Float64Array(NO * na); current(regret6, cell(l, c, nd.dec), NO, na, sig);
+          for (let a = 0; a < na; a++) { const t2 = new Float64Array(NO); for (let h = 0; h < NO; h++) t2[h] = theirs[h] * sig[h * na + a]; fwd(nd.child[a], t2); }
+        };
+        fwd(0, theirsL[l]);
+      }
+      const E = ends.length, val = new Float64Array(E * NP), fi = [], si = [];
+      for (let e = 0; e < E; e++) (ends[e].fold ? fi : si).push(e);
+      if (fi.length && cx.foldKernel[p]) {
+        const K = fi.length, vo = cx.valid[o], vp = cx.valid[p], vin = new Float64Array(vo.length * K), res = new Float64Array(vp.length * K);
+        for (let k = 0; k < K; k++) for (let j = 0; j < vo.length; j++) { const q = vo[j]; vin[j * K + k] = pairs[o][q].f * cx.A2[o][q] * reach[fi[k]][q]; }
+        cx.foldKernel[p].applyBatch(vin, K, res, false);
+        for (let k = 0; k < K; k++) {
+          const nd = tree6[ends[fi[k]].l * 2 + cx.first6][ends[fi[k]].t], u = (nd.folder === p ? -nd.c[p] : nd.c[o]) * norm6 * cx.C;
+          for (let i = 0; i < vp.length; i++) { const h = vp[i]; val[fi[k] * NP + h] = u * pairs[p][h].f * cx.A2[p][h] * res[i * K + k]; }
+        }
+      }
+      if (si.length) {
+        const K = si.length, rows = cx.reach[p], cols = cx.reach[o], vin = new Float64Array(cols.length * K), res = new Float64Array(rows.length * K), rk = new Float64Array(NO * K);
+        for (let k = 0; k < K; k++) { const r = reach[si[k]]; for (let j = 0; j < NO; j++) rk[j * K + k] = r[j] * pairs[o][j].f; }
+        const ocol = cx.row[o], prow = cx.row[p];
+        for (const hh of cx.hands7[o]) { const d = ocol[hh.m] * K, src = hh.pair * K; for (let k = 0; k < K; k++) vin[d + k] += rk[src + k]; }
+        for (let b = 0; b < cols.length; b++) { const A = cx.A[cols[b]]; for (let k = 0; k < K; k++) vin[b * K + k] *= A; }
+        cx.kernel[p].applyBatch(vin, K, res, true);   // + where p wins
+        for (let a = 0; a < rows.length; a++) { const A = cx.A[rows[a]]; for (let k = 0; k < K; k++) res[a * K + k] *= A; }
+        for (const hh of cx.hands7[p]) { const src = prow[hh.m] * K; for (let k = 0; k < K; k++) val[si[k] * NP + hh.pair] += res[src + k]; }
+        for (let k = 0; k < K; k++) {
+          const nd = tree6[ends[si[k]].l * 2 + cx.first6][ends[si[k]].t], u = nd.c[0] * cx.C * norm7;
+          for (let h = 0; h < NP; h++) val[si[k] * NP + h] *= u * pairs[p][h].f;
+        }
+      }
+      let e = 0;
+      for (let l = 0; l < NL; l++) {
+        const tr = tree6[l * 2 + cx.first6];
+        const bwd = (t, mine) => {
+          const nd = tr[t];
+          if (nd.actor < 0) { const k = e++; return val.subarray(k * NP, (k + 1) * NP); }
+          const na = nd.actions.length, v = new Float64Array(NP);
+          if (nd.actor !== p) { for (let a = 0; a < na; a++) { const cv = bwd(nd.child[a], mine); for (let h = 0; h < NP; h++) v[h] += cv[h]; } return v; }
+          const off = cell(l, c, nd.dec), sig = new Float64Array(NP * na); current(regret6, off, NP, na, sig);
+          const cvs = [];
+          for (let a = 0; a < na; a++) {
+            const m2 = new Float64Array(NP); for (let h = 0; h < NP; h++) m2[h] = mine[h] * sig[h * na + a];
+            const cv = bwd(nd.child[a], m2); cvs.push(cv);
+            for (let h = 0; h < NP; h++) v[h] += sig[h * na + a] * cv[h];
+          }
+          if (learn) for (let h = 0; h < NP; h++) for (let a = 0; a < na; a++) {
+            const i = h * na + a;
+            regret6[off + i] += cvs[a][h] - v[h];
+            sum6[off + i] += weight * weight * mine[h] * sig[i];
+          }
+          return v;
+        };
+        const v = bwd(0, mineL[l]);
+        for (let h = 0; h < NP; h++) out[l][h] += v[h];
+      }
+    }
+    function forward5(p) {
+      const o = 1 - p, NP = np[p], NO = np[o];
+      const mineL = new Array(NL), theirsL = new Array(NL);
+      const fwd5 = (t, mine, theirs) => {
+        const nd = tree5[t];
+        if (nd.actor < 0) { if (nd.folder < 0) { mineL[nd.line] = mine; theirsL[nd.line] = theirs; } return; }
+        const na = nd.actions.length, nh = np[nd.actor], sig = new Float64Array(nh * na); current(regret5[t], 0, nh, na, sig);
+        for (let a = 0; a < na; a++) {
+          const m2 = Float64Array.from(mine), t2 = Float64Array.from(theirs), r = nd.actor === p ? m2 : t2;
+          for (let h = 0; h < nh; h++) r[h] *= sig[h * na + a];
+          fwd5(nd.child[a], m2, t2);
+        }
+      };
+      fwd5(0, new Float64Array(NP).fill(1), new Float64Array(NO).fill(1));
+      return { mineL, theirsL };
+    }
+    function contextsPass(p, mineL, theirsL, weight, learn) {
+      const lineV = Array.from({ length: NL }, () => new Float64Array(np[p]));
+      for (let c = 0; c < NC; c++) contextPass(c, p, mineL, theirsL, weight, learn, lineV);
+      return lineV;
+    }
+    function backward5(p, lineV, weight, learn) {
+      const o = 1 - p, NP = np[p], NO = np[o];
+      const bwd5 = (t, mine, theirs) => {
+        const nd = tree5[t];
+        if (nd.actor < 0 && nd.folder < 0) return lineV[nd.line];
+        if (nd.actor < 0) {
+          const v = new Float64Array(NP);
+          for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) {
+            const w = K5[i * n1 + j]; if (!w) continue;
+            if (p === 0) v[i] += w * pairs[1][j].f * theirs[j]; else v[j] += w * pairs[0][i].f * theirs[i];
+          }
+          const u = (nd.folder === p ? -nd.c[p] : nd.c[o]) * norm5;
+          for (let h = 0; h < NP; h++) v[h] *= u * pairs[p][h].f;
+          return v;
+        }
+        const na = nd.actions.length, ap = nd.actor, nh = np[ap], sig = new Float64Array(nh * na); current(regret5[t], 0, nh, na, sig);
+        const v = new Float64Array(NP);
+        if (ap === p) {
+          const cvs = [];
+          for (let a = 0; a < na; a++) {
+            const m2 = new Float64Array(nh); for (let h = 0; h < nh; h++) m2[h] = mine[h] * sig[h * na + a];
+            const cv = bwd5(nd.child[a], m2, theirs); cvs.push(cv);
+            for (let h = 0; h < nh; h++) v[h] += sig[h * na + a] * cv[h];
+          }
+          if (learn) for (let h = 0; h < nh; h++) for (let a = 0; a < na; a++) {
+            const i = h * na + a; regret5[t][i] += cvs[a][h] - v[h]; sum5[t][i] += weight * weight * mine[h] * sig[i];
+          }
+          return v;
+        }
+        for (let a = 0; a < na; a++) {
+          const t2 = new Float64Array(nh); for (let h = 0; h < nh; h++) t2[h] = theirs[h] * sig[h * na + a];
+          const cv = bwd5(nd.child[a], mine, t2); for (let h = 0; h < NP; h++) v[h] += cv[h];
+        }
+        return v;
+      };
+      return bwd5(0, new Float64Array(NP).fill(1), new Float64Array(NO).fill(1));
+    }
+    const dpos = t => Math.pow(t, 1.5) / (Math.pow(t, 1.5) + 1);
+    function discount5(t) { const pos = dpos(t); for (const R of regret5) if (R) for (let i = 0; i < R.length; i++) R[i] *= R[i] > 0 ? pos : 0.5; }
+    function discount6(t) { const pos = dpos(t); for (let i = 0; i < regret6.length; i++) regret6[i] *= regret6[i] > 0 ? pos : 0.5; }
+    function traverse(p, weight, learn) {
+      const { mineL, theirsL } = forward5(p);
+      return backward5(p, contextsPass(p, mineL, theirsL, weight, learn), weight, learn);
+    }
+    let done = 0;
+    return {
+      pairs, tree5,
+      numContexts: all.length, forward5, contextsPass, backward5, discount5, discount6,
+      solve(iterations) {
+        for (let it = 0; it < iterations; it++, done++) {
+          for (let p = 0; p < 2; p++) traverse(p, done + 1, true);
+          discount5(done + 1); discount6(done + 1);
+        }
+      },
+      // the same with the pairs of sixth cards on other copies (workers): parts = [{pass(p, mineL, theirsL, weight, last) -> Promise(lineV)}]
+      async solveWith(parts, iterations) {
+        for (let it = 0; it < iterations; it++, done++) {
+          for (let p = 0; p < 2; p++) {
+            const { mineL, theirsL } = forward5(p);
+            const res = await Promise.all(parts.map(w => w.pass(p, mineL, theirsL, done + 1, p === 1)));
+            const lineV = Array.from({ length: NL }, () => new Float64Array(np[p]));
+            for (const r of res) for (let l = 0; l < NL; l++) for (let h = 0; h < np[p]; h++) lineV[l][h] += r[l][h];
+            backward5(p, lineV, done + 1, true);
+          }
+          discount5(done + 1);
+        }
+      },
+      get iterations() { return done; },
+      valueNow() { const v = traverse(0, 1, false); let x = 0; for (const y of v) x += y; return x; },
+      exportSolution() {
+        return { kind: 5, tree: tree5.map(t => ({ actor: t.actor, actions: t.actions, child: t.child })), pairs: pairs.map(ps => ps.map(q => [q.a, q.b])), sum: sum5 };
+      },
+    };
+  }
   // Likelihood of each down pair (91) of each player from their actions before street `before` (7: 3rd to 6th)
   // under the blueprint: decisions = [{s: state before the action, pl, ch}]
-  function pairLikelihoods(E, decisions, floor = 1e-6, before = 7) {
+  // sol5: the fifth-street solution, if fifth street was solved (its strategy replaces the blueprint's there)
+  function pairLikelihoods(E, decisions, floor = 1e-6, before = 7, sol5 = null) {
     const L = [new Array(91).fill(1), new Array(91).fill(1)];
+    const path5 = [];
     for (const d of decisions) {
       if (d.s.street >= before) continue;
       const a = E.actions(d.s).indexOf(d.ch);
-      for (let x = 0, k = 0; x < 13; x++) for (let y = x; y < 13; y++, k++) L[d.pl][k] *= Math.max(E.strategy(d.s, d.pl, [x, y]).p[a], floor);
+      for (let x = 0, k = 0; x < 13; x++) for (let y = x; y < 13; y++, k++) {
+        const p5 = d.s.street === 5 && sol5 ? sol5.strategy(d.pl, path5, [x, y]) : null;
+        L[d.pl][k] *= Math.max(p5 ? p5[a] : E.strategy(d.s, d.pl, [x, y]).p[a], floor);
+      }
+      if (d.s.street === 5) path5.push(d.ch);
     }
     return L;
   }
@@ -704,8 +1030,46 @@ const RazzEngine = (() => {
   // source is the page's <script id="engine">. Without workers it solves on the page.
   let worker = null, nextId = 1;
   const pending = new Map();
-  const solveNow = d => { const sg = (d.kind === 6 ? SixthStreet : SeventhStreet)(d.later, d.params, d.spot, d.L, 1e-9, d.include); sg.solve(d.iterations); return sg.exportSolution(); };
+  const solveNow = d => {
+    const sg = d.kind === 5 ? FifthStreet(d.later, d.params, d.spot, d.L, d.minWeight || 0, d.include) : (d.kind === 6 ? SixthStreet : SeventhStreet)(d.later, d.params, d.spot, d.L, 1e-9, d.include);
+    sg.solve(d.iterations); return sg.exportSolution();
+  };
+  // Fifth street on several workers: each solves a share of the pairs of sixth cards, the page does fifth street
+  // (FifthStreet.solveWith). request = {kind: 5, later, params, spot, L, include, minWeight, iterations}.
+  let pool5 = null;
+  function makePool5() {
+    const W = Math.max(1, Math.min(8, ((typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2) - 1));
+    const glue = `
+const store = new Map();
+onmessage = e => {
+  const d = e.data;
+  try {
+    if (d.cmd === "init5") { store.set(d.key, RazzEngine.FifthStreet(d.later, d.params, d.spot, d.L, d.minWeight || 0, d.include, d.subset)); postMessage({ id: d.id }); }
+    else if (d.cmd === "pass5") { const f = store.get(d.key), r = f.contextsPass(d.p, d.mineL, d.theirsL, d.weight, true); if (d.last) f.discount6(d.weight); postMessage({ id: d.id, r }); }
+    else if (d.cmd === "drop5") { store.delete(d.key); postMessage({ id: d.id }); }
+  } catch (err) { postMessage({ id: d.id, error: String(err) }); }
+};`;
+    const url = URL.createObjectURL(new Blob([document.getElementById("engine").textContent + glue], { type: "text/javascript" }));
+    return Array.from({ length: W }, () => {
+      const w = new Worker(url), waiting = new Map();
+      w.onmessage = e => { const p = waiting.get(e.data.id); waiting.delete(e.data.id); if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve(e.data.r); };
+      return { call: msg => new Promise((resolve, reject) => { const id = nextId++; waiting.set(id, { resolve, reject }); w.postMessage({ ...msg, id }); }) };
+    });
+  }
+  async function solveFifthAsync(d) {
+    if (!pool5) { try { pool5 = makePool5(); } catch (err) { pool5 = []; } }
+    if (!pool5.length) return solution(solveNow(d));   // no workers: on the page
+    const coord = FifthStreet(d.later, d.params, d.spot, d.L, d.minWeight || 0, d.include, []);
+    const W = pool5.length, N = coord.numContexts, key = nextId++;
+    await Promise.all(pool5.map((w, k) => { const subset = []; for (let i = k; i < N; i += W) subset.push(i);
+      return w.call({ cmd: "init5", key, later: d.later, params: d.params, spot: d.spot, L: d.L, minWeight: d.minWeight || 0, include: d.include, subset }); }));
+    try {
+      await coord.solveWith(pool5.map(w => ({ pass: (p, mineL, theirsL, weight, last) => w.call({ cmd: "pass5", key, p, mineL, theirsL, weight, last }) })), d.iterations);
+    } finally { pool5.forEach(w => w.call({ cmd: "drop5", key })); }
+    return solution(coord.exportSolution());
+  }
   function solveAsync(request) {
+    if (request.kind === 5) return solveFifthAsync(request);
     try {
       if (!worker) {
         const glue = "\nonmessage = e => { try { postMessage({ id: e.data.id, sol: RazzEngine.solveNow(e.data) }); } catch (err) { postMessage({ id: e.data.id, error: String(err) }); } };";
@@ -718,7 +1082,7 @@ const RazzEngine = (() => {
       return new Promise((resolve, reject) => setTimeout(() => { try { resolve(solution(solveNow(request))); } catch (e) { reject(e); } }, 30));
     }
   }
-  return { create, pairIdx, lowValue, lowName, SeventhStreet, SixthStreet, solution, solveNow, solveAsync, pairLikelihoods };
+  return { create, pairIdx, lowValue, lowName, SeventhStreet, SixthStreet, FifthStreet, solution, solveNow, solveAsync, pairLikelihoods };
 })();
 if (typeof module !== 'undefined') module.exports = RazzEngine;
 
@@ -736,7 +1100,9 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
   const GOOD = 0.25, OK = 0.05;
   // On-the-fly solves (Discounted CFR): sixth+seventh street 120 iterations (about 0.002 small bets from exact; the
   // blueprint: about 0.43); seventh street alone 100 (about 0.003; the blueprint: about 0.49)
-  const ITER6 = 120, ITER7 = 100;
+  // Fifth street: 25 iterations on several workers (the seventh street as a showdown in that solve); measured with
+  // exact best responses, about 8 times less exploitable from fifth street on than the blueprint there
+  const ITER5 = 25, MINW5 = 1e-4, ITER6 = 120, ITER7 = 100;
   let handCounter = 0;   // your action's frequency in the strategy: >= 25% good, 5-25% fine, < 5% a mistake
   const $ = id => document.getElementById(id);
   const rank = c => c % 13, suit = c => Math.floor(c / 13);
@@ -778,6 +1144,7 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
   }
   // The strategy in state s for player pl holding `hid`: on sixth and seventh street the exact on-the-fly solution
   function strat(s, pl, hid) {
+    if (s.street === 5 && G.sol5) { const p = G.sol5.strategy(pl, pathSince(5), hid); if (p) return { p, visited: true, exact: 5 }; }
     if (s.street >= 6 && G.sol6) { const p = G.sol6.strategy(pl, pathSince(6), hid); if (p) return { p, visited: true, exact: 6 }; }
     if (s.street === 7 && G.sol7) { const p = G.sol7.strategy(pl, pathSince(7), hid); if (p) return { p, visited: true, exact: 7 }; }
     return E.strategy(s, pl, hid);
@@ -788,8 +1155,9 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
     G.solving = kind; G.tried[kind] = true;
     render();
     const decisions = G.events.filter(e => e.type === "act").map(e => ({ s: e.s, pl: e.pl, ch: e.ch }));
-    const request = { kind, later: E.manifest.graphs.later, params: E.params, spot: { ups: G.s.ups, contribution: G.s.c[0], first: G.s.first },
-      L: RazzEngine.pairLikelihoods(E, decisions, 1e-6, kind), include: [[hidden(G.s, 0)], [hidden(G.s, 1)]], iterations: kind === 6 ? ITER6 : ITER7 };
+    const request = { kind, later: E.manifest.graphs.later, params: E.params, spot: { ups: G.s.ups, contribution: G.s.c[0], first: G.s.first, bringIn: G.s.bringIn },
+      L: RazzEngine.pairLikelihoods(E, decisions, 1e-6, kind, G.sol5), include: kind === 5 ? [[hidden(G.s, 0).slice(0, 2)], [hidden(G.s, 1).slice(0, 2)]] : [[hidden(G.s, 0)], [hidden(G.s, 1)]],
+      minWeight: MINW5, iterations: kind === 5 ? ITER5 : kind === 6 ? ITER6 : ITER7 };
     const id = G.id;
     RazzEngine.solveAsync(request)
       .then(sol => { if (G.id === id) G["sol" + kind] = sol; })
@@ -799,6 +1167,7 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
   function advance() {
     dealIfNeeded();
     if (!E.isOver(G.s) && $("opt-exact").checked) {
+      if (G.s.street === 5 && !G.tried[5]) { startSolve(5, advance); return; }
       if (G.s.street === 6 && !G.tried[6]) { startSolve(6, advance); return; }
       if (G.s.street === 7 && !G.sol6 && !G.tried[7]) { startSolve(7, advance); return; }
     }
@@ -835,6 +1204,7 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
     if (!G.undo) return;
     clearTimeout(villainTimer);
     G.s = G.undo.s; G.events = G.undo.events; Object.assign(stats, G.undo.stats); save();
+    if (G.s.street < 5) { G.sol5 = null; G.tried[5] = false; }
     if (G.s.street < 6) { G.sol6 = null; G.tried[6] = false; }
     if (G.s.street < 7) { G.sol7 = null; G.tried[7] = false; }
     G.undo = null; G.verdict = null; G.waiting = false; G.counted = false;
@@ -884,7 +1254,7 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
     }[v.grade];
     const lines = v.grade === "none" ? "" : ordered(v.acts).map(({ c, k }) => `<div class="dline${k === v.k ? " you" : ""}"><span>${ACT[c][0]}${k === v.k ? " (you)" : ""}</span><span class="track"><span style="width:${100 * v.p[k]}%;background:var(--${ACT[c][1]})"></span></span><span class="pct">${(100 * v.p[k]).toFixed(1)}%</span></div>`).join("");
     const buttons = G.undo ? `<div class="row"><button type="button" class="btn ghost" id="takeback">Take it back</button>${G.waiting ? `<button type="button" class="btn" id="cont">Continue the hand</button>` : ""}</div>` : "";
-    const src = v.exact ? `<span class="note">${v.exact === 6 ? "Sixth and seventh street" : "Seventh street"}: the exact solution for both ranges, solved for this hand.</span>` : "";
+    const src = v.exact ? `<span class="note">${v.exact === 5 ? "Fifth street: solved for both ranges for this hand (every card; the seventh street as a showdown in this solve)." : (v.exact === 6 ? "Sixth and seventh street" : "Seventh street") + ": the exact solution for both ranges, solved for this hand."}</span>` : "";
     return `<div class="verdict ${v.grade}"><h4>${head}</h4>${lines}${src}${buttons}</div>`;
   }
 
@@ -895,7 +1265,7 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
       const text = s.folder === 0 ? "You fold." : s.folder === 1 ? "The bot folds." : u > 0 ? "You win at showdown." : u < 0 ? "The bot wins at showdown." : "Split pot.";
       return `<div class="result">${text} ${u >= 0 ? "+" : ""}${fmt(u)} small bets</div><div class="row"><button type="button" class="btn" id="next">Next hand</button></div>`;
     }
-    if (G.solving) return `<h3 class="step-title">Solving ${G.solving === 6 ? "sixth and seventh street" : "seventh street"} exactly…</h3><p class="note">Both players' ranges, every card; ${G.solving === 6 ? "a few seconds" : "about a second"}.</p>`;
+    if (G.solving) return `<h3 class="step-title">Solving ${G.solving === 5 ? "fifth street" : G.solving === 6 ? "sixth and seventh street" : "seventh street"}…</h3><p class="note">Both players' ranges, every card; ${G.solving === 5 ? "several seconds" : G.solving === 6 ? "a few seconds" : "about a second"}.</p>`;
     if (E.actor(s) === 1 || G.waiting) return `<h3 class="step-title">${G.waiting ? "Paused after a mistake" : "The bot is acting…"}</h3>`;
     const acts = E.actions(s), hint = $("opt-hint").checked ? strat(s, 0, hidden(s, 0)) : null;
     return `<h3 class="step-title">Your move</h3><div class="acts">${ordered(acts).map(({ c, k }) => `<button type="button" class="act" data-ch="${c}" style="--k:var(--${ACT[c][1]})">${ACT[c][0]}${hint ? `<span class="hint">${(100 * hint.p[k]).toFixed(0)}%</span>` : ""}</button>`).join("")}</div>`;

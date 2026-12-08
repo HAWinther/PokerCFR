@@ -23,6 +23,10 @@ street the lowest board acts first. All amounts are in small bets.
   betting abstraction: third street exact; fourth street 30 equity buckets; fifth to seventh street 24 buckets
   plus "made low" and "dead outs" features; 33 million information sets. 11.2 billion iterations, about 4 hours on
   an 8-core laptop.
+- **Fifth street solved on the fly:** when a hand reaches fifth street, the pages solve fifth and sixth street
+  for both players' ranges with every card exact (the seventh street as a showdown in that solve), on several
+  background workers (several seconds). Measured with exact best responses, this makes play from fifth street on
+  about 8 times less exploitable than the blueprint there (0.63 -> 0.074 small bets per hand reaching fifth street).
 - **Sixth and seventh street solved on the fly:** when a hand reaches sixth street, the pages compute both
   players' ranges from the blueprint and solve the rest of the hand exactly (every card, exact card removal,
   Discounted CFR, in a background worker; a few seconds). Measured in sampled sixth-street spots, the blueprint
@@ -44,7 +48,7 @@ explorer.html
 third_street.html
 src/
   razz_engine.js        the game, the information sets (exactly as the C++ solver numbers them), A-5 low
-                        evaluation, range likelihoods, and the sixth- and seventh-street subgame solvers
+                        evaluation, range likelihoods, and the fifth-, sixth- and seventh-street subgame solvers
   *.template.html       the pages before the data is embedded
   build.py              embeds the engine and the data into the templates
 data/

@@ -81,4 +81,6 @@
 - The fifth-street solver does all endings of a pair of sixth cards in one batch (`apply_batch`): 2.3-2.8 times
   faster; 25 iterations are enough (as good as 100 measured with exact best responses): about 1.6 s on 2 cores.
 - Tests: the fifth-street solver against a simulation with real cards; the resolver plays valid strategies.
-
+- The trainer and the explorer solve fifth street too (`RazzEngine.FifthStreet`, on several Web Workers, 25
+  iterations); the sixth-street ranges then come from the solved fifth-street play. The switch on the pages
+  turns all on-the-fly solving off.
