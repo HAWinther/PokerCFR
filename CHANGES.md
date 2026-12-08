@@ -84,3 +84,9 @@
 - The trainer and the explorer solve fifth street too (`RazzEngine.FifthStreet`, on several Web Workers, 25
   iterations); the sixth-street ranges then come from the solved fifth-street play. The switch on the pages
   turns all on-the-fly solving off.
+
+# Trainer: a poker table
+- The trainer shows a table as in the Razz Spot Solver's practice room: a dark stage with an oval felt, the bot at
+  the top and you at the bottom, nameplates with the player's status and a turn light, drawn playing cards (your
+  down cards raised and outlined, the bot's face down until the showdown), each player's bet this street as chips,
+  and the street, pot and result in the middle. Fold, call/check and bet/raise buttons have their own colours.
