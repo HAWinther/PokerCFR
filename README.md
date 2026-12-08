@@ -16,7 +16,8 @@ Cards and hand evaluation come from [PokerLibrary](../../../PokerLibrary), a sep
     of players, lock-free multi-threading, save/resume;
   - **full heads-up limit razz**, all streets, with card abstractions (v1, v2, v3);
   - **sixth and seventh street solved exactly on the fly** for the players' actual ranges (subgame solving with
-    exact card removal, Discounted CFR);
+    exact card removal, Discounted CFR), and **fifth street solved on the fly** in the command-line tools
+    (about 8 times less exploitable from fifth street on);
   - **three-handed limit razz** (rules for 2-7 players, a three-handed abstraction and solver).
 - **Measure how good a strategy is**: a Monte Carlo best response (a lower bound on exploitability, also across
   abstractions, validated against an exact best response on Leduc), head-to-head matches, and a breakdown of
@@ -108,7 +109,8 @@ Strategy files (`*.mccfr`, hundreds of MB) are not kept in git; `strategies/` is
 | `razz/RazzCFR.h` | razz rules, third street exactly, the 3-card equity table |
 | `razz/RazzMCCFR.h` | razz with 3rd and 4th street betting |
 | `razz/RazzFullMCCFR.h` | full heads-up razz and its abstractions v1, v2, v3 |
-| `razz/RazzSubgame.h`, `razz/RazzSubgame6.h` | seventh street, and sixth plus seventh street, solved exactly for given ranges |
+| `razz/RazzSubgame.h`, `razz/RazzSubgame6.h`, `razz/RazzSubgame5.h` | seventh street; sixth plus seventh street; fifth street (with the seventh as a showdown), solved for given ranges |
+| `razz/RankRemovalKernel.h`, `razz/RazzResolve.h` | fast showdowns with exact card removal; playing with the later streets solved on the fly |
 | `razz/RazzMulti.h`, `razz/RazzMultiMCCFR.h` | limit razz for 2-7 players and the three-handed abstraction |
 | `tools/` | `cfr_razz`, `cfr_razz34`, `cfr_razz_full`, `cfr_razz3`, `solve_razz.sh` |
 | `data/` | razz equity tables (built on first use if missing) |

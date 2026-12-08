@@ -290,6 +290,31 @@ Sixth street is reached in 17% of hands: the blueprint gives away about 0.07 sma
 street on. The pages solve 120 iterations in a background worker (a couple of seconds in the browser; before
 the faster showdowns: 40) when sixth street starts, and fall back to the seventh-street solver if that fails.
 
+### Fifth street solved on the fly (`RazzSubgame5.h`, `RazzResolve.h`)
+
+Measured with an exact judge (the Razz Spot Solver's exact best responses, `razz_bridge` phase 1), most of what
+the strategy gives away is on fifth street: from fifth street on, with sixth and seventh street re-solved as the
+pages do, about 0.50 small bets per hand reaching fifth street (0.11 per hand; the blueprint alone 0.61). Re-solving
+sixth street with more iterations does not help: the loss is the blueprint's fifth-street play.
+
+`FifthStreetSubgame` solves from the start of fifth street for the blueprint's ranges: fifth- and sixth-street
+betting with exact cards (both players' down pairs, all 169 pairs of sixth cards, card removal: the deal weight
+`C(x, y) * prod_r (n'_r)_(t_r)` with n' the unseen counts after the sixth cards), then the seventh cards and the
+showdown without seventh-street betting (sixth and seventh street are re-solved when they come; this solve is
+for the fifth-street decisions). Discounted CFR, the pairs of sixth cards in parallel, seventh-card showdowns with
+`RankRemovalKernel.h`. The test checks its expected value under uniform play against a simulation with real cards.
+
+| 20 fifth-street spots from the blueprint's play, exact best response | per hand reaching 5th | per hand |
+|---|---|---|
+| blueprint | 0.61 +- 0.08 | 0.13 |
+| blueprint on 5th, 6th/7th re-solved (the pages) | 0.50 +- 0.10 | 0.11 |
+| **5th solved (100 iterations), 6th/7th re-solved** | **0.064 +- 0.015** | **0.014** |
+
+Better in all 20 spots. 100 iterations take 6-23 s (median 11) on 2 cores. `RazzResolve.h` plays this way
+(blueprint on 3rd and 4th street, fifth street solved, sixth and seventh street solved, each from the ranges the
+play so far implies); `cfr_razz_full play` and `selfplay` use it (`--resolve-from 6` or `8` for the old ways).
+The browser pages do not solve fifth street yet (too slow in JavaScript as it is).
+
 ### Long solves on a bigger machine (`tools/solve_razz.sh`)
 
 ```sh

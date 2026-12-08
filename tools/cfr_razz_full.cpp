@@ -9,8 +9,10 @@
 //                          [--line "i C c | b c"]   (with --up "2 5 7" --opp-up "K 9 Q" for later streets; 7th: --down A34)
 //   cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for the third-street charts in web/)
 //   cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir web/data/strategy]   (for the explorer and trainer in web/)
-//   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]
-//   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]
+//   cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8] [--iterations5 100] [--iterations6 120]
+//   cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8]
+//     the bot: the blueprint on 3rd/4th street, fifth street solved on the fly (RazzSubgame5.h), sixth and seventh
+//     street solved on the fly (RazzSubgame6.h); --resolve-from 6: from sixth street only; 8: the blueprint only
 //
 // Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]
 //               --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin
@@ -33,6 +35,7 @@
 #include "MCCFR.h"
 #include "RazzFullMCCFR.h"
 #include "BestResponse.h"
+#include "RazzResolve.h"
 
 using RAZZ::RANK_CHARS;
 using Game = RAZZ::RazzFullGame;
@@ -153,14 +156,20 @@ namespace {
   }
 
   // Plays one hand; human = 0 (P0 is a person) or -1 (both seats bot)
-  double play_hand(const Game & game, const Solver & solver, std::mt19937_64 & rng, int human) {
+  // The bot plays the blueprint on 3rd and 4th street and the on-the-fly solutions from 5th (or 6th) street on
+  double play_hand(const Game & game, RAZZ::Resolver & resolver, std::mt19937_64 & rng, int human) {
     Game::State s = game.deal(rng);
+    resolver.reset();
     int street = 0;
     while(not game.is_terminal(s)) {
       if(s.street != street) {
         street = s.street;
         std::cout << STREET_NAMES[street] << ":  " << (human == 0 ? "You" : "P0") << ": " << show_hand(s, 0, street, false) << "    "
                   << (human == 0 ? "Bot" : "P1") << ": " << show_hand(s, 1, street, human == 0) << "    pot " << fmt(s.c[0] + s.c[1]) << "\n";
+        if(street >= resolver.from_street and street <= 6) {
+          resolver.strategy(s);   // starts the solve for this street
+          if(not resolver.last_solve.empty()) std::cout << "  (" << resolver.last_solve << " in " << fmt(resolver.last_solve_seconds, 1) << " s)\n";
+        }
       }
       const int na = game.num_actions(s), pl = game.current_player(s);
       int a;
@@ -173,9 +182,10 @@ namespace {
         a = std::atoi(line.c_str()) - 1;
         if(a < 0 or a >= na) { std::cout << "  Choose 1-" << na << "\n"; continue; }
       } else {
-        a = sample(solver.average_strategy(game.infoset(s), na), rng);
+        a = sample(resolver.strategy(s), rng);
         std::cout << "  " << (human == 0 ? "Bot" : (pl == 0 ? "P0" : "P1")) << ": " << action_name(game.action_char(s, a)) << "\n";
       }
+      resolver.record(s, a);
       game.apply(s, a);
     }
     const double u = game.utility(s, 0);
@@ -335,8 +345,8 @@ int main(int argc, char ** argv) {
                  "                         later streets: --up \"2 5 7\" --opp-up \"K 9 Q\"; seventh street: --down A34\n"
                  "  cfr_razz_full export   [--strategy razz.mccfr] [--out razz_third_street.json]   (for the third-street charts in web/)\n"
                  "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir web/data/strategy]   (for the explorer and trainer in web/)\n"
-                 "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S]\n"
-                 "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S]\n"
+                 "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8] [--iterations5 100] [--iterations6 120]\n"
+                 "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8]\n"
                  "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]\n"
                  "              --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin\n"
                  "Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise; streets separated by |\n";
@@ -519,6 +529,11 @@ int main(int argc, char ** argv) {
     }
     else if(cmd == "play" or cmd == "selfplay") {
       solver.load(file);
+      RAZZ::Resolver resolver(game, solver);
+      resolver.from_street = std::stoi(get(opt, "resolve-from", "5"));
+      resolver.iterations5 = std::stoi(get(opt, "iterations5", "100"));
+      resolver.iterations6 = std::stoi(get(opt, "iterations6", "120"));
+      if(opt.count("threads") and threads > 0) resolver.threads = threads;
       const int hands = std::stoi(get(opt, "hands", "10"));
       std::mt19937_64 rng(std::stoull(get(opt, "seed", std::to_string(std::random_device{}()))));
       double total = 0;
@@ -526,7 +541,7 @@ int main(int argc, char ** argv) {
                 << " Amounts in small bets.\n";
       for(int hand = 1; hand <= hands; hand++) {
         std::cout << "\n=== Hand " << hand << " ===\n";
-        total += play_hand(game, solver, rng, cmd == "play" ? 0 : -1);
+        total += play_hand(game, resolver, rng, cmd == "play" ? 0 : -1);
         std::cout << "Total after " << hand << " hands: " << (total >= 0 ? "+" : "") << fmt(total) << " for " << (cmd == "play" ? "you" : "P0") << "\n";
       }
     }

@@ -71,3 +71,11 @@
 - The browser engine does the same (42 -> 14 ms per iteration); the trainer and explorer now solve sixth street
   with 120 iterations instead of 40 in about the same time (about 0.002 small bets from exact instead of 0.02).
 - Test: the kernel against the direct sum on random ranges.
+
+# Fifth street solved on the fly
+- `razz/RazzSubgame5.h` (`FifthStreetSubgame`): fifth and sixth street with exact cards, the seventh cards and the
+  showdown without seventh-street betting. From fifth street on, measured with exact best responses on 20 spots:
+  0.50 -> 0.064 small bets per hand reaching fifth street (with sixth and seventh street re-solved).
+- `razz/RazzResolve.h` (`Resolver`): plays with fifth, sixth and seventh street solved on the fly, ranges from the
+  play so far. `cfr_razz_full play` and `selfplay` use it (`--resolve-from 5|6|8`, `--iterations5`, `--iterations6`).
+- Tests: the fifth-street solver against a simulation with real cards; the resolver plays valid strategies.

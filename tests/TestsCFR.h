@@ -21,6 +21,8 @@
 #include "BestResponse.h"
 #include "RazzSubgame.h"
 #include "RazzSubgame6.h"
+#include "RazzSubgame5.h"
+#include "RazzResolve.h"
 
 namespace TESTS {
   namespace CFRTests {
@@ -260,6 +262,30 @@ namespace TESTS {
       loaded.load(path);
       std::remove(path.c_str());
       Check(loaded.iterations() == solver.iterations(), "full razz save/load");
+      // Playing with the later streets solved on the fly (RazzResolve.h): valid strategies, solves happen
+      {
+        RAZZ::Resolver R(g, solver);
+        R.iterations5 = 3; R.iterations6 = 5; R.threads = 2;
+        int fifth = 0, sixth = 0;
+        for(int hand = 0; hand < 60 and sixth < 2; hand++) {
+          auto st = g.deal(rng);
+          R.reset();
+          bool saw5 = false, saw6 = false;
+          while(not g.is_terminal(st)) {
+            const auto pr = R.strategy(st);
+            double tot = 0;
+            for(double x : pr) { Check(x >= -1e-12, "resolver: negative probability"); tot += x; }
+            Check(std::fabs(tot - 1) < 1e-9 and int(pr.size()) == g.num_actions(st), "resolver: probabilities do not sum to 1");
+            saw5 = saw5 or st.street == 5; saw6 = saw6 or st.street == 6;
+            std::discrete_distribution<int> pick(pr.begin(), pr.end());
+            const int a = pick(rng);
+            R.record(st, a);
+            g.apply(st, a);
+          }
+          fifth += saw5; sixth += saw6;
+        }
+        Check(fifth >= 2 and sixth >= 2, "resolver: hands did not reach the solved streets");
+      }
     }
 
     // Exact best-response gain against `sigma` for `br` in a small game whose deals can be listed (each with
@@ -399,6 +425,98 @@ namespace TESTS {
       }
     }
 
+    // Fifth street (RazzSubgame5.h): the exact value under uniform play against a simulation with real cards
+    inline void TestFifthStreetSubgame() {
+      RAZZ::RazzFullParams params;
+      const auto later = RAZZ::StreetGraph::Build(false, params.cap);
+      RAZZ::FifthStreetSubgame::Spot S;
+      S.ups = {{{11, 8, 3}, {0, 12, 2}}};   // Q 9 4 vs A K 3
+      S.contribution = 2.2; S.first = 0; S.bring_in = 0;
+      std::mt19937_64 rng(3);
+      std::uniform_real_distribution<double> U(0, 1);
+      std::array<std::vector<double>, 2> L{std::vector<double>(91), std::vector<double>(91)};
+      for(auto & l : L) for(auto & x : l) x = U(rng) < 0.6 ? 0.0 : U(rng);
+      RAZZ::FifthStreetSubgame sg(params, later, S, L);
+      const double exact = sg.value_now();
+      const auto & H = EVALUATORS::GetRankCountHash();
+      const auto & low7 = RAZZ::SevenCardLowTable();
+      int pi[13][13];
+      { int k = 0; for(int a = 0; a < 13; a++) for(int b = a; b < 13; b++, k++) pi[a][b] = pi[b][a] = k; }
+      double maxL[2] = {0, 0};
+      for(int p = 0; p < 2; p++) for(double x : L[size_t(p)]) maxL[p] = std::max(maxL[p], x);
+      auto key = [](std::array<int, 13> cnt) {   // PokerCFR's acting order
+        int maxc = 0, distinct = 0;
+        for(int x : cnt) { maxc = std::max(maxc, x); distinct += x > 0; }
+        long long v = (4 - distinct) * 10 + maxc;
+        for(int c = 4; c >= 1; c--) for(int r = 12; r >= 0; r--) if(cnt[size_t(r)] == c) v = v * 14 + r + 1;
+        for(int k = distinct; k < 4; k++) v *= 14;
+        return v;
+      };
+      const int N = 400000;
+      double sum = 0, sum2 = 0;
+      std::array<int, 13> up{};
+      for(int p = 0; p < 2; p++) for(int r : S.ups[size_t(p)]) up[size_t(r)]++;
+      for(int it = 0; it < N; ) {
+        std::vector<int> d;
+        std::array<int, 13> used{};
+        for(int c = 0; c < 52; c++) { const int r = c % 13; if(used[size_t(r)] < up[size_t(r)]) { used[size_t(r)]++; continue; } d.push_back(c); }
+        std::shuffle(d.begin(), d.end(), rng);
+        bool ok = true;   // the down pairs by likelihood (rejection); the rest uniformly
+        for(int p = 0; p < 2; p++) if(U(rng) * maxL[p] >= L[size_t(p)][size_t(pi[d[size_t(2 * p)] % 13][d[size_t(2 * p + 1)] % 13])]) ok = false;
+        if(not ok) continue;
+        it++;
+        double c[2] = {S.contribution, S.contribution};
+        int folder = -1;
+        for(int street = 5; street <= 6 and folder < 0; street++) {
+          int first = S.first;
+          if(street == 6) {
+            std::array<int, 13> c0{}, c1{};
+            for(int r : S.ups[0]) c0[size_t(r)]++;
+            for(int r : S.ups[1]) c1[size_t(r)]++;
+            c0[size_t(d[4] % 13)]++; c1[size_t(d[5] % 13)]++;
+            const long long k0 = key(c0), k1 = key(c1);
+            first = k0 != k1 ? (k0 < k1 ? 0 : 1) : 1 - S.bring_in;
+          }
+          for(int gnode = 0; ; ) {
+            const auto & nd = later.nodes[size_t(gnode)];
+            const int actor = nd.actor == 0 ? first : 1 - first;
+            const size_t a = size_t(rng() % nd.actions.size());
+            const char ch = nd.actions[a];
+            const double top = std::max(c[0], c[1]);
+            if(ch == 'f') { folder = actor; break; }
+            if(ch == 'b' or ch == 'r') c[actor] = top + params.big_bet;
+            if(ch == 'c') c[actor] = top;
+            if(nd.next[a] < 0) break;
+            gnode = nd.next[a];
+          }
+        }
+        double u0;
+        if(folder >= 0) u0 = folder == 0 ? -c[0] : c[1];
+        else {
+          uint32_t lo[2];
+          for(int p = 0; p < 2; p++) {
+            std::array<uint8_t, 13> all{};
+            for(int r : S.ups[size_t(p)]) all[size_t(r)]++;
+            for(int k : {2 * p, 2 * p + 1, 4 + p, 6 + p}) all[size_t(d[size_t(k)] % 13)]++;
+            lo[p] = low7[H.hash(all, 7)];
+          }
+          u0 = lo[0] < lo[1] ? c[1] : lo[0] > lo[1] ? -c[0] : 0.0;
+        }
+        sum += u0; sum2 += u0 * u0;
+      }
+      const double mean = sum / N, se = std::sqrt((sum2 / N - mean * mean) / N);
+      Check(std::fabs(exact - mean) < 4.5 * se, "fifth-street subgame: value " + std::to_string(exact) + ", simulation " + std::to_string(mean) + " +- " + std::to_string(se));
+      // Solving changes the value and gives valid fifth-street strategies
+      sg.threads = 2;
+      sg.solve(3);
+      double pr[3];
+      sg.strategy5(0, sg.range(0)[0].k, pr);
+      const int na = int(sg.nodes5()[0].actions.size());
+      double tot = 0;
+      for(int a = 0; a < na; a++) tot += pr[a];
+      Check(std::fabs(tot - 1) < 1e-9, "fifth-street subgame strategy");
+    }
+
     // Sixth + seventh street solved exactly: exploitability falls; the value is consistent with the 7th-street solver
     inline void TestSixthStreetSubgame() {
       RAZZ::RazzFullParams p;
@@ -450,6 +568,8 @@ namespace TESTS {
       std::cout << "Rank removal kernel passed\n";
       TestSixthStreetSubgame();
       std::cout << "Sixth-street subgame solving passed\n";
+      TestFifthStreetSubgame();
+      std::cout << "Fifth-street subgame solving passed\n";
     }
   }
 }

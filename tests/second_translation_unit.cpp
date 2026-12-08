@@ -11,6 +11,8 @@
 #include "RazzSubgame.h"
 #include "RankRemovalKernel.h"
 #include "RazzSubgame6.h"
+#include "RazzSubgame5.h"
+#include "RazzResolve.h"
 #include "RazzMulti.h"
 #include "RazzMultiMCCFR.h"
 #include "TestsCFR.h"
