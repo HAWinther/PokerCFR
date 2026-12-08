@@ -164,9 +164,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   const KIND = { aggr: 0, pass: 1, fold: 2 };
   const STREET = { 3: "Third street", 4: "Fourth street", 5: "Fifth street", 6: "Sixth street", 7: "Seventh street", 8: "Showdown" };
   const GOOD = 0.25, OK = 0.05;
-  // On-the-fly solves (Discounted CFR): sixth+seventh street 40 iterations (about 0.02 small bets from exact; the
+  // On-the-fly solves (Discounted CFR): sixth+seventh street 120 iterations (about 0.002 small bets from exact; the
   // blueprint: about 0.43); seventh street alone 100 (about 0.003; the blueprint: about 0.49)
-  const ITER6 = 40, ITER7 = 100;
+  const ITER6 = 120, ITER7 = 100;
   let handCounter = 0;   // your action's frequency in the strategy: >= 25% good, 5-25% fine, < 5% a mistake
   const $ = id => document.getElementById(id);
   const rank = c => c % 13, suit = c => Math.floor(c / 13);

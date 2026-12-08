@@ -207,7 +207,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   const FLOOR = 1e-6;
   // Sixth and seventh street solved exactly on the fly (RazzEngine.SixthStreet; seventh street alone if that
   // fails), in a background worker, cached per hand history
-  const ITER6 = 40, ITER7 = 100;
+  const ITER6 = 120, ITER7 = 100;
   const solCache = new Map();
   let exact = true;
   function stratFor(ctx, s, pl, hid) {

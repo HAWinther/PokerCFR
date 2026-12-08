@@ -13,19 +13,24 @@
 //     L0(pair0) / pair0! * L1(pair1) / pair1! * prod_r (n_r)_(t_r)
 // where L are the blueprint likelihoods of the pairs, pair! = 2 for a pair of equal ranks, n_r = cards of rank r
 // not showing, t_r = how many of them the two players hold together, and (n)_(t) = n (n-1) ... (n-t+1).
-// So the showdown values only depend on the two players' 3-card multisets (455 x 455), which keeps it fast.
+// So the showdown values only depend on the two players' 3-card multisets (up to 455 each), and
+// RankRemovalKernel.h computes them in O(455) per ending instead of O(455^2) (about 6x faster overall).
+// threads > 1: subtrees near the root of sixth street are solved in parallel (same results).
 //=====================================================================================
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
+#include <future>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
 #include "Evaluator.h"
 #include "RazzCFR.h"
 #include "RazzFullMCCFR.h"
+#include "RankRemovalKernel.h"
 
 namespace RAZZ {
 
@@ -98,17 +103,15 @@ namespace RAZZ {
             lows[p][m] = low7[H.hash(all, 7)];
           }
         }
-        // K(m0, m1) = prod_r (n_r)_(m0_r + m1_r) and the showdown version (+ where player 0 wins)
+        // Showdown and fold values with exact card removal (RankRemovalKernel: no M x M tables)
         const size_t M = ms.size();
-        K.assign(M * M, 0.0);
-        Ksd.assign(M * M, 0.0);
-        for(size_t i = 0; i < M; i++) for(size_t j = 0; j < M; j++) {
-          double w = 1;
-          for(int r = 0; r < NRANKS and w > 0; r++) w *= fall(n[r], ms[i][r] + ms[j][r]);
-          K[i * M + j] = w;
-          const uint32_t a = lows[0][i], b = lows[1][j];
-          Ksd[i * M + j] = w * (a < b ? 1.0 : a > b ? -1.0 : 0.0);
+        A.assign(M, 1.0);
+        std::vector<std::array<int, NRANKS>> counts(M);
+        for(size_t m = 0; m < M; m++) {
+          for(int r = 0; r < NRANKS; r++) { counts[m][size_t(r)] = ms[m][r]; A[m] *= fall(n[r], ms[m][r]); }
         }
+        for(int p = 0; p < 2; p++)
+          kernel[p] = std::make_unique<RankRemovalKernel>(n, counts, lows[p], counts, lows[1 - p]);
         // sixth-street fold values: K6(pair0, pair1) * f1, normalisation
         const size_t n0 = pairs[0].size(), n1 = pairs[1].size();
         K6.assign(n0 * n1, 0.0);
@@ -143,6 +146,8 @@ namespace RAZZ {
 
       // Discounted CFR (alpha 1.5, beta 0, gamma 2; Brown & Sandholm 2019) instead of CFR+: converges faster here
       bool dcfr = true;
+      int threads = 1;           // > 1: subtrees near the root of sixth street are solved in parallel
+      int parallel_depth = 2;
 
       void solve(int iterations) {
         for(int it = 0; it < iterations; it++, ++done) {
@@ -233,18 +238,21 @@ namespace RAZZ {
           for(size_t i = 0; i < v.size(); i++) v[i] *= u * pairs[p][i].f;
           return v;
         }
-        // seventh street: aggregate the opponent by multiset
+        // seventh street: aggregate the opponent by multiset, then the kernel
         const size_t M = ms.size();
-        std::vector<double> R(M, 0.0), w(M, 0.0);
+        std::vector<double> R(M, 0.0), w;
         for(size_t h = 0; h < hands7[o].size(); h++) R[size_t(hands7[o][h].multiset)] += pairs[o][size_t(hands7[o][h].pair)].f * theirs[h];
-        const auto & Mx = nd.folder >= 0 ? K : Ksd;
-        if(p == 0) { for(size_t i = 0; i < M; i++) { double s = 0; const double * row = &Mx[i * M]; for(size_t j = 0; j < M; j++) s += row[j] * R[j]; w[i] = s; } }
-        else { for(size_t i = 0; i < M; i++) { const double x = R[i]; if(x == 0) continue; const double * row = &Mx[i * M]; for(size_t j = 0; j < M; j++) w[j] += row[j] * x; } }
+        for(size_t m = 0; m < M; m++) R[m] *= A[m];
         double u;
-        if(nd.folder >= 0) u = nd.folder == p ? -nd.c[p] : nd.c[o];
-        else u = (p == 0 ? 1.0 : -1.0) * nd.c[0];
+        if(nd.folder >= 0) {
+          kernel[p]->apply(R, nullptr, &w);
+          u = nd.folder == p ? -nd.c[p] : nd.c[o];
+        } else {
+          kernel[p]->apply(R, &w, nullptr);   // + where p wins
+          u = nd.c[0];                         // contributions are equal at a showdown
+        }
         std::vector<double> v(hands7[p].size());
-        for(size_t h = 0; h < v.size(); h++) v[h] = u * norm7 * pairs[p][size_t(hands7[p][h].pair)].f * w[size_t(hands7[p][h].multiset)];
+        for(size_t h = 0; h < v.size(); h++) v[h] = u * norm7 * pairs[p][size_t(hands7[p][h].pair)].f * A[size_t(hands7[p][h].multiset)] * w[size_t(hands7[p][h].multiset)];
         return v;
       }
       // Sixth-street reach (per pair) -> seventh-street reach (per Hand7): the card itself is in K
@@ -268,23 +276,20 @@ namespace RAZZ {
         for(int a = 0; a < na; a++) tot += std::max(0.0, regret[size_t(t)][size_t(h) * na + a]);
         for(int a = 0; a < na; a++) out[a] = tot > 0 ? std::max(0.0, regret[size_t(t)][size_t(h) * na + a]) / tot : 1.0 / na;
       }
-      std::vector<double> cfr(int t, int p, const std::vector<double> & mine, const std::vector<double> & theirs, double weight) {
+      std::vector<double> cfr(int t, int p, const std::vector<double> & mine, const std::vector<double> & theirs, double weight, int depth = 0) {
         const auto & nd = tree[size_t(t)];
-        if(is_chance(t)) return collapse(p, cfr(nd.child[0], p, expand(p, mine), expand(1 - p, theirs), weight));
+        if(is_chance(t)) return collapse(p, cfr(nd.child[0], p, expand(p, mine), expand(1 - p, theirs), weight, depth + 1));
         if(nd.actor < 0) return terminal(t, p, theirs);
         const int na = int(nd.actions.size()), ap = nd.actor;
         const size_t nh = size_t(num_hands(ap, nd.street));
         std::vector<double> sigma(nh * na);
         for(size_t h = 0; h < nh; h++) current(t, int(h), &sigma[h * na]);
         if(ap == p) {
-          std::vector<std::vector<double>> cv(na);
+          std::vector<std::vector<double>> cv(na), m2(na, std::vector<double>(nh));
           std::vector<double> v(nh, 0.0);
-          for(int a = 0; a < na; a++) {
-            std::vector<double> m2(nh);
-            for(size_t h = 0; h < nh; h++) m2[h] = mine[h] * sigma[h * na + a];
-            cv[a] = cfr(nd.child[a], p, m2, theirs, weight);
-            for(size_t h = 0; h < nh; h++) v[h] += sigma[h * na + a] * cv[a][h];
-          }
+          for(int a = 0; a < na; a++) for(size_t h = 0; h < nh; h++) m2[a][h] = mine[h] * sigma[h * na + a];
+          children(nd, depth, cv, [&](int a) { return cfr(nd.child[a], p, m2[a], theirs, weight, depth + 1); });
+          for(int a = 0; a < na; a++) for(size_t h = 0; h < nh; h++) v[h] += sigma[h * na + a] * cv[a][h];
           for(size_t h = 0; h < nh; h++) for(int a = 0; a < na; a++) {
             auto & r = regret[size_t(t)][h * na + a];
             r = dcfr ? r + cv[a][h] - v[h] : std::max(0.0, r + cv[a][h] - v[h]);
@@ -293,13 +298,20 @@ namespace RAZZ {
           return v;
         }
         std::vector<double> v(size_t(num_hands(p, nd.street)), 0.0);
-        for(int a = 0; a < na; a++) {
-          std::vector<double> t2(nh);
-          for(size_t h = 0; h < nh; h++) t2[h] = theirs[h] * sigma[h * na + a];
-          const auto cv = cfr(nd.child[a], p, mine, t2, weight);
-          for(size_t h = 0; h < v.size(); h++) v[h] += cv[h];
-        }
+        std::vector<std::vector<double>> cv(na), t2(na, std::vector<double>(nh));
+        for(int a = 0; a < na; a++) for(size_t h = 0; h < nh; h++) t2[a][h] = theirs[h] * sigma[h * na + a];
+        children(nd, depth, cv, [&](int a) { return cfr(nd.child[a], p, mine, t2[a], weight, depth + 1); });
+        for(int a = 0; a < na; a++) for(size_t h = 0; h < v.size(); h++) v[h] += cv[a][h];
         return v;
+      }
+      // The children of a node: on sixth street near the root in parallel (each subtree has its own nodes)
+      template <class F> void children(const TreeNode & nd, int depth, std::vector<std::vector<double>> & cv, F && f) {
+        const int na = int(nd.actions.size());
+        if(threads <= 1 or nd.street != 6 or depth >= parallel_depth) { for(int a = 0; a < na; a++) cv[size_t(a)] = f(a); return; }
+        std::vector<std::future<std::vector<double>>> jobs;
+        for(int a = 1; a < na; a++) jobs.push_back(std::async(std::launch::async, f, a));
+        cv[0] = f(0);
+        for(int a = 1; a < na; a++) cv[size_t(a)] = jobs[size_t(a - 1)].get();
       }
       // Values for player p's hands against s; best = true: p plays a best response; value: if set, player 0's
       // value with both following s (then `mine` is p's reach)
@@ -347,7 +359,9 @@ namespace RAZZ {
       std::array<std::vector<Pair>, 2> pairs;
       std::array<std::vector<Hand7>, 2> hands7;
       std::array<std::vector<uint32_t>, 2> lows;
-      std::vector<double> K, Ksd, K6;
+      std::vector<double> K6;  // sixth-street fold values
+      std::vector<double> A;   // prod_r (n_r)_(m_r) per multiset
+      std::array<std::unique_ptr<RankRemovalKernel>, 2> kernel;
       double norm = 1, norm7 = 1;
       std::vector<TreeNode> tree;
       std::vector<std::vector<double>> regret, sum;

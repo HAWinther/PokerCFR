@@ -270,18 +270,25 @@ The same from the start of sixth street: sixth-street betting, the seventh cards
 seventh-street betting, the showdown. Perfect recall: on seventh street a player's hand is (down pair, seventh
 card), up to 91 x 13. Card removal stays exact and cheap: the probability of a deal is
 `L0(pair0)/pair0! * L1(pair1)/pair1! * prod_r (n_r)_(t_r)` (n_r: unseen cards of rank r, t_r: how many the two
-players hold together), so showdowns only need the two players' 3-card multisets (455 x 455).
+players hold together), so showdowns only need the two players' 3-card multisets (up to 455 each).
+`RankRemovalKernel.h` computes the showdown and fold values in O(455) per ending instead of a 455 x 455
+product: the deal count factors as A_x B_y prod_r (1 + g_r(x_r, y_r)) with g_r nonzero only on ranks both hold,
+so expanding over the (at most 3) ranks of a hand needs ~20 lookups in running totals of the opponent's hands
+grouped by (ranks, counts) and sorted by strength (inclusion-exclusion). Same results to rounding (1e-14).
 
 Both subgame solvers use Discounted CFR (alpha 1.5, beta 0, gamma 2), about 3 times faster here than CFR+.
 
-| 10 sampled sixth-street spots | Exploitability in the subgame (small bets per hand reaching 6th) | Time (C++, 1 core) |
+| 10 sampled sixth-street spots | Exploitability in the subgame (small bets per hand reaching 6th) | Time (C++, 1 core): with the matrix product / now |
 |---|---|---|
 | blueprint | 0.43 | |
-| solved, 25 / 50 / 100 / 200 iterations | 0.063 / 0.013 / 0.003 / 0.001 | 1.3 / 2.6 / 5.2 / 10 s |
+| solved, 25 / 50 / 100 / 200 iterations | 0.063 / 0.013 / 0.003 / 0.001 | 1.3 / 2.6 / 5.2 / 10 s; now about 6 times faster |
+
+(Per iteration on one sixth-street spot: 23 ms with the 455 x 455 products, 3.9 ms with `RankRemovalKernel.h`;
+`threads = 2` about 1.4 times faster again. In the browser: 42 -> 14 ms.)
 
 Sixth street is reached in 17% of hands: the blueprint gives away about 0.07 small bets per hand from sixth
-street on. The pages solve 40 iterations in a background worker (a few seconds in the browser) when sixth
-street starts, and fall back to the seventh-street solver if that fails.
+street on. The pages solve 120 iterations in a background worker (a couple of seconds in the browser; before
+the faster showdowns: 40) when sixth street starts, and fall back to the seventh-street solver if that fails.
 
 ### Long solves on a bigger machine (`tools/solve_razz.sh`)
 

@@ -62,3 +62,12 @@
 - Strategy files go in `strategies/` (not tracked).
 - GitHub Actions: tests with GCC, Clang and macOS (checking out PokerLibrary next to it); an optional workflow
   publishes `web/` with GitHub Pages.
+
+# Faster sixth-street solving
+- `razz/RankRemovalKernel.h`: showdown and fold values with exact card removal in O(M) instead of O(M^2)
+  (inclusion-exclusion over the shared ranks, running totals of the opponent's hands sorted by strength).
+  `RazzSubgame6.h` uses it: about 6 times faster per iteration (23 -> 3.9 ms on a sixth-street spot), same
+  results to rounding; `threads` solves subtrees near the root in parallel.
+- The browser engine does the same (42 -> 14 ms per iteration); the trainer and explorer now solve sixth street
+  with 120 iterations instead of 40 in about the same time (about 0.002 small bets from exact instead of 0.02).
+- Test: the kernel against the direct sum on random ranges.

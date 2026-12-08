@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
+#include <random>
 #include <set>
 #include <string>
 
@@ -351,6 +352,53 @@ namespace TESTS {
       Check(sg.hand_index(1, {9, 9, 9}) < 0 and sg.hand_index(0, {0, 0, 0}) >= 0, "seventh-street subgame ranges");
     }
 
+    // RankRemovalKernel: showdown and fold sums with exact card removal against the direct O(M^2) sums
+    inline void TestRankRemovalKernel() {
+      std::mt19937_64 rng(7);
+      for(int trial = 0; trial < 3; trial++) {
+        std::array<int, 13> n;
+        for(auto & x : n) x = 4;
+        for(int k = 0; k < 8; k++) n[size_t(rng() % 13)] = std::max(0, n[size_t(rng() % 13)] - 1);   // some cards showing
+        std::vector<RAZZ::RankRemovalKernel::Counts> hands;
+        std::vector<uint32_t> low0, low1;
+        for(int a = 0; a < 13; a++) for(int b = a; b < 13; b++) for(int c = b; c < 13; c++) {
+          RAZZ::RankRemovalKernel::Counts cnt{};
+          cnt[size_t(a)]++; cnt[size_t(b)]++; cnt[size_t(c)]++;
+          bool ok = true;
+          for(int r = 0; r < 13; r++) ok = ok and cnt[size_t(r)] <= n[size_t(r)];
+          if(not ok) continue;
+          hands.push_back(cnt);
+          low0.push_back(uint32_t(rng() % 50));   // strengths with ties
+          low1.push_back(uint32_t(rng() % 50));
+        }
+        auto fall = [](int m, int t) { double w = 1; for(int i = 0; i < t; i++) w *= double(m - i); return m >= t ? w : 0.0; };
+        RAZZ::RankRemovalKernel K(n, hands, low0, hands, low1);
+        std::vector<double> v(hands.size());
+        std::uniform_real_distribution<double> U(0, 1);
+        for(auto & x : v) x = U(rng) < 0.3 ? 0.0 : U(rng);
+        std::vector<double> sg, us;
+        K.apply(v, &sg, &us);
+        double worst = 0, scale = 0;
+        for(size_t x = 0; x < hands.size(); x++) {
+          double s1 = 0, u1 = 0;
+          for(size_t y = 0; y < hands.size(); y++) {
+            double joint = 1, own = 1, opp = 1;
+            for(int r = 0; r < 13; r++) {
+              joint *= fall(n[size_t(r)], hands[x][size_t(r)] + hands[y][size_t(r)]);
+              own *= fall(n[size_t(r)], hands[x][size_t(r)]);
+              opp *= fall(n[size_t(r)], hands[y][size_t(r)]);
+            }
+            const double w = v[y] * joint / (own * opp);
+            u1 += w;
+            s1 += w * (low0[x] < low1[y] ? 1 : low0[x] > low1[y] ? -1 : 0);
+          }
+          worst = std::max({worst, std::abs(s1 - sg[x]), std::abs(u1 - us[x])});
+          scale = std::max(scale, std::abs(u1));
+        }
+        Check(worst <= 1e-10 * scale, "RankRemovalKernel differs from the direct sum by " + std::to_string(worst));
+      }
+    }
+
     // Sixth + seventh street solved exactly: exploitability falls; the value is consistent with the 7th-street solver
     inline void TestSixthStreetSubgame() {
       RAZZ::RazzFullParams p;
@@ -398,6 +446,8 @@ namespace TESTS {
       std::cout << "Monte Carlo best response passed\n";
       TestSeventhStreetSubgame();
       std::cout << "Seventh-street subgame solving passed\n";
+      TestRankRemovalKernel();
+      std::cout << "Rank removal kernel passed\n";
       TestSixthStreetSubgame();
       std::cout << "Sixth-street subgame solving passed\n";
     }

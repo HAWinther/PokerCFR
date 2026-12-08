@@ -9,6 +9,7 @@
 #include "RazzMCCFR.h"
 #include "RazzFullMCCFR.h"
 #include "RazzSubgame.h"
+#include "RankRemovalKernel.h"
 #include "RazzSubgame6.h"
 #include "RazzMulti.h"
 #include "RazzMultiMCCFR.h"

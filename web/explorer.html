@@ -511,6 +511,59 @@ const RazzEngine = (() => {
   // Sixth and seventh street solved on the fly (a port of RazzSubgame6.h, checked against it). spot: {ups (after
   // sixth street's card), contribution, first}; L: the blueprint likelihoods of each player's 91 down pairs from
   // 3rd to 5th street. On seventh street a hand is (down pair, seventh card): perfect recall.
+  // Showdown and fold values with exact card removal in O(M) instead of O(M^2) (the C++ RankRemovalKernel.h):
+  // the ways both hands can be dealt factor as A_x B_y prod_r (1 + g_r(x_r, y_r)), g_r(a, b) = (n_r - a)_b / (n_r)_b - 1,
+  // nonzero only on ranks both hold. Expanding over the (at most 3) ranks of x, the opponent's hands are grouped by
+  // (ranks, counts there), each group sorted by strength, and every own hand needs ~20 lookups in running totals.
+  // apply(v, signedOut, unsignedOut): unsigned = sum_y v_y prod(1 + g); signed: +1 where x is lower (better), -1 worse.
+  function removalKernel(n, own, ownLow, opp, oppLow) {
+    const fall = (m, t) => { if (m < t) return 0; let w = 1; for (let i = 0; i < t; i++) w *= m - i; return w; };
+    const g = (r, a, b) => fall(n[r] - a, b) / fall(n[r], b) - 1;
+    const id = new Map(), members = [], byRanks = new Map();
+    const bucket = k => { let b = id.get(k); if (b === undefined) { b = members.length; id.set(k, b); members.push([]); } return b; };
+    bucket("");
+    opp.forEach((cnt, y) => {
+      const rc = []; for (let r = 0; r < 13; r++) if (cnt[r]) rc.push([r, cnt[r]]);
+      for (let mask = 0; mask < (1 << rc.length); mask++) {
+        const sub = rc.filter((_, j) => mask & (1 << j)), k = sub.map(([r, c]) => r + ":" + c).join(",");
+        const fresh = !id.has(k), b = bucket(k);
+        members[b].push(y);
+        if (fresh && sub.length) { const kr = sub.map(([r]) => r).join(","); if (!byRanks.has(kr)) byRanks.set(kr, []); byRanks.get(kr).push([b, sub]); }
+      }
+    });
+    const nb = members.length, start = new Int32Array(nb + 1), order = [], lowSorted = [];
+    members.forEach((ms, b) => { ms.sort((a, c) => oppLow[a] - oppLow[c]); start[b + 1] = start[b] + ms.length; for (const y of ms) { order.push(y); lowSorted.push(oppLow[y]); } });
+    const lower = (lo, hi, x, strict) => { while (lo < hi) { const mid = (lo + hi) >> 1; if (strict ? lowSorted[mid] < x : lowSorted[mid] <= x) lo = mid + 1; else hi = mid; } return lo; };
+    const coef = [], base = [], len = [], lt = [], le = [], termStart = [0];
+    own.forEach((cnt, x) => {
+      const ranks = []; for (let r = 0; r < 13; r++) if (cnt[r]) ranks.push(r);
+      const add = (b, c) => { coef.push(c); base.push(start[b] + b); len.push(start[b + 1] - start[b]);
+        lt.push(lower(start[b], start[b + 1], ownLow[x], true) - start[b]); le.push(lower(start[b], start[b + 1], ownLow[x], false) - start[b]); };
+      for (let mask = 0; mask < (1 << ranks.length); mask++) {
+        const S = ranks.filter((_, j) => mask & (1 << j));
+        if (!S.length) { add(0, 1); continue; }
+        for (const [b, counts] of byRanks.get(S.join(",")) || []) { let c = 1; for (const [r, k] of counts) c *= g(r, cnt[r], k); if (c !== 0) add(b, c); }
+      }
+      termStart.push(coef.length);
+    });
+    const C = Float64Array.from(coef), B = Int32Array.from(base), Ln = Int32Array.from(len), LT = Int32Array.from(lt), LE = Int32Array.from(le), TS = Int32Array.from(termStart);
+    const ord = Int32Array.from(order), P = new Float64Array(order.length + nb), nx = own.length;
+    return {
+      apply(v, signedOut, unsignedOut) {
+        for (let b = 0; b < nb; b++) { let s = 0; const o = start[b] + b; P[o] = 0; for (let k = start[b]; k < start[b + 1]; k++) { s += v[ord[k]]; P[o + k - start[b] + 1] = s; } }
+        if (signedOut) for (let x = 0; x < nx; x++) {
+          let sg = 0;
+          for (let k = TS[x], e = TS[x + 1]; k < e; k++) { const q = B[k], tot = P[q + Ln[k]]; sg += C[k] * ((tot - P[q + LE[k]]) - P[q + LT[k]]); }
+          signedOut[x] = sg;
+        }
+        if (unsignedOut) for (let x = 0; x < nx; x++) {
+          let us = 0;
+          for (let k = TS[x], e = TS[x + 1]; k < e; k++) us += C[k] * P[B[k] + Ln[k]];
+          unsignedOut[x] = us;
+        }
+      },
+    };
+  }
   function SixthStreet(later, params, spot, L, minWeight = 1e-9, include = [[], []]) {
     const fall = (n, t) => { if (n < t) return 0; let w = 1; for (let i = 0; i < t; i++) w *= n - i; return w; };
     const n = new Array(13).fill(4);
@@ -543,13 +596,8 @@ const RazzEngine = (() => {
       } });
       lows[p] = ms.map(cnt => { const rs = []; cnt.forEach((k, r) => { for (let i = 0; i < k; i++) rs.push(r); }); return lowValue([...rs, ...spot.ups[p]]); });
     }
-    const M = ms.length, K = new Float64Array(M * M), Ksd = new Float64Array(M * M);
-    for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
-      let w = 1; for (let r = 0; r < 13 && w > 0; r++) { const t = ms[i][r] + ms[j][r]; if (t) w *= fall(n[r], t); }
-      K[i * M + j] = w;
-      const a = lows[0][i], b = lows[1][j];
-      Ksd[i * M + j] = w * (a < b ? 1 : a > b ? -1 : 0);
-    }
+    const M = ms.length, A = new Float64Array(M);
+    for (let m = 0; m < M; m++) { let w = 1; for (let r = 0; r < 13; r++) if (ms[m][r]) w *= fall(n[r], ms[m][r]); A[m] = w; }
     const n0 = pairs[0].length, n1 = pairs[1].length, K6 = new Float64Array(n0 * n1);
     let Z = 0;
     for (let i = 0; i < n0; i++) for (let j = 0; j < n1; j++) {
@@ -559,6 +607,10 @@ const RazzEngine = (() => {
     }
     const unseen = n.reduce((x, y) => x + y, 0), norm = 1 / Z, norm7 = norm / ((unseen - 4) * (unseen - 5));
     const reach = hands7.map(hs => Int32Array.from([...new Set(hs.map(h => h.m))].sort((a, b) => a - b)));
+    // one kernel per player: own multisets reach[p], the opponent's reach[1 - p]
+    const kernels = [0, 1].map(p => removalKernel(n, Array.from(reach[p], m => ms[m]), Array.from(reach[p], m => lows[p][m]),
+                                                  Array.from(reach[1 - p], m => ms[m]), Array.from(reach[1 - p], m => lows[1 - p][m])));
+    const kIn = [0, 1].map(p => new Float64Array(reach[1 - p].length)), kOut = [0, 1].map(p => new Float64Array(reach[p].length));
     // the tree: sixth street, chance (the seventh cards), seventh street
     const tree = [];
     const leaf = (street, folder, c0, c1) => { tree.push({ street, actor: -1, folder, c: [c0, c1] }); return tree.length - 1; };
@@ -599,12 +651,12 @@ const RazzEngine = (() => {
       const R = new Float64Array(M), w = new Float64Array(M);
       const ho = hands7[o];
       for (let h = 0; h < ho.length; h++) R[ho[h].m] += pairs[o][ho[h].pair].f * theirs[h];
-      const Mx = nd.folder >= 0 ? K : Ksd, rows = reach[p], cols = reach[o];
       // only the multisets each player can hold
-      const nr = rows.length, nc = cols.length;
-      if (p === 0) for (let a = 0; a < nr; a++) { const i = rows[a], off = i * M; let s = 0; for (let b = 0; b < nc; b++) { const j = cols[b]; s += Mx[off + j] * R[j]; } w[i] = s; }
-      else for (let b = 0; b < nc; b++) { const i = cols[b], x = R[i]; if (x === 0) continue; const off = i * M; for (let a = 0; a < nr; a++) { const j = rows[a]; w[j] += Mx[off + j] * x; } }
-      const u = nd.folder >= 0 ? (nd.folder === p ? -nd.c[p] : nd.c[o]) : (p === 0 ? 1 : -1) * nd.c[0];
+      const rows = reach[p], cols = reach[o], vin = kIn[p], vout = kOut[p];
+      for (let b = 0; b < cols.length; b++) vin[b] = R[cols[b]] * A[cols[b]];
+      if (nd.folder >= 0) kernels[p].apply(vin, null, vout); else kernels[p].apply(vin, vout, null);
+      for (let a = 0; a < rows.length; a++) w[rows[a]] = A[rows[a]] * vout[a];
+      const u = nd.folder >= 0 ? (nd.folder === p ? -nd.c[p] : nd.c[o]) : nd.c[0];   // showdown: + where p wins
       const hp = hands7[p], v = new Float64Array(hp.length);
       for (let h = 0; h < hp.length; h++) v[h] = u * norm7 * pairs[p][hp[h].pair].f * w[hp[h].m];
       return v;
@@ -725,7 +777,7 @@ if (typeof module !== 'undefined') module.exports = RazzEngine;
   const FLOOR = 1e-6;
   // Sixth and seventh street solved exactly on the fly (RazzEngine.SixthStreet; seventh street alone if that
   // fails), in a background worker, cached per hand history
-  const ITER6 = 40, ITER7 = 100;
+  const ITER6 = 120, ITER7 = 100;
   const solCache = new Map();
   let exact = true;
   function stratFor(ctx, s, pl, hid) {
