@@ -1,0 +1,13 @@
+build/
+build-*/
+cmake-build-*/
+*.o
+*.dSYM/
+run_tests
+.DS_Store
+.vscode/
+.idea/
+*.cfr
+*.mccfr
+strategies/
+__pycache__/

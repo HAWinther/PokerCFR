@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC (Release)
+            os: ubuntu-24.04
+            cxx: g++
+            build_type: Release
+            sanitize: OFF
+            werror: ON
+          - name: Linux Clang (Release)
+            os: ubuntu-24.04
+            cxx: clang++
+            build_type: Release
+            sanitize: OFF
+            werror: ON
+          - name: macOS Apple Clang (Release)
+            os: macos-latest
+            cxx: clang++
+            build_type: Release
+            sanitize: OFF
+            werror: OFF
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: PokerCFR
+      # PokerLibrary from the same GitHub account (a private one needs a token with read access: `token:`)
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/PokerLibrary
+          path: PokerLibrary
+      - name: Configure
+        run: cmake -S PokerCFR -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCFR_SANITIZE=${{ matrix.sanitize }} -DCFR_WERROR=${{ matrix.werror }} -DPOKERLIBRARY_DIR=${{ github.workspace }}/PokerLibrary
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

@@ -290,21 +290,21 @@ tools/solve_razz.sh 10 8      # 10 hours on 8 cores; ABSTRACTION=v2 OUT=razz_lon
 ```
 
 Builds the tool, solves with the best settings found so far (pruning, Linear-CFR discounting), keeps snapshots
-after 1, 2, 4, 8, ... hours and measures each snapshot's exploitability (responder with v3 information); if the
-razz_explorer repository is next to this one, it also exports the final strategy there and rebuilds its pages. Interrupt it any time and run the same command again to continue. Memory:
+after 1, 2, 4, 8, ... hours and measures each snapshot's exploitability (responder with v3 information); at the end it
+exports the final strategy to `web/data` and rebuilds the pages in `web/`. Interrupt it any time and run the same command again to continue. Memory:
 about 1 GB for the solve and 3.5 GB for each measurement.
 
-### Browser tools: the razz_explorer repository
+### Browser tools (`web/`)
 
-The trainer, the hand explorer and the third-street charts are in their own repository, **razz_explorer**
-(next to this one): self-contained HTML pages with a strategy embedded, plus a JavaScript port of the game,
-its information sets and the sixth/seventh-street subgame solvers (checked against the C++ code). This library
+The trainer, the hand explorer and the third-street charts are in `web/`: self-contained HTML pages with a strategy embedded, plus a JavaScript port of the game,
+its information sets and the sixth/seventh-street subgame solvers (checked against the C++ code). The solver
 writes their data:
 
 ```sh
-cfr_razz_full export-explorer --strategy razz.mccfr --dir ../razz_explorer/data/strategy
-cfr_razz_full export --strategy razz.mccfr --out ../razz_explorer/data/third_street.json
-python3 ../razz_explorer/src/build.py
+cfr_razz_full export-explorer --strategy razz.mccfr --dir web/data/strategy
+cfr_razz_full export --strategy razz.mccfr --out web/data/third_street.json
+gzip -9 -f web/data/strategy/*.bin web/data/third_street.json
+python3 web/src/build.py
 ```
 
 ### Results of a long run

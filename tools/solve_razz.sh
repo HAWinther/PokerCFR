@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# A long full-razz solve for a machine with many cores, with snapshots and measurements (and the browser pages,
-# if the razz_explorer repository is next to this one).
+# A long full-razz solve for a machine with many cores, with snapshots, measurements and the browser pages in web/.
 #
 #   tools/solve_razz.sh [hours] [threads]          e.g. tools/solve_razz.sh 24 32
 #
@@ -12,7 +11,7 @@
 #   razz_<H>h.mccfr            snapshots after 1, 2, 4, 8, ... hours
 #   solve.log                  progress
 #   br_<H>h.log                exploitability measurements (lower bounds) of the snapshots
-# With ../razz_explorer present, the final strategy is exported there and its pages are rebuilt.
+# At the end the strategy is exported to web/data and the pages in web/ are rebuilt.
 # Memory: the solve needs about 1 GB; each measurement about 3 GB more.
 set -euo pipefail
 HOURS=${1:-8}
@@ -64,11 +63,11 @@ for f in "$OUT"/razz_*h.mccfr; do
   grep "exploitability >=" "$log" | sed "s|^|$(basename "$f"): |"
 done
 
-if [ -f ../razz_explorer/src/build.py ]; then
-  echo "Exporting the strategy to ../razz_explorer and rebuilding its pages ..."
-  $TOOL export-explorer --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --dir ../razz_explorer/data/strategy > /dev/null
-  $TOOL export --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --out ../razz_explorer/data/third_street.json > /dev/null
-  gzip -9 -f ../razz_explorer/data/strategy/*.bin ../razz_explorer/data/third_street.json   # kept gzipped in that repository
-  python3 ../razz_explorer/src/build.py
+if [ -f web/src/build.py ]; then
+  echo "Exporting the strategy to web/data and rebuilding the pages ..."
+  $TOOL export-explorer --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --dir web/data/strategy > /dev/null
+  $TOOL export --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --out web/data/third_street.json > /dev/null
+  gzip -9 -f web/data/strategy/*.bin web/data/third_street.json   # kept gzipped in the repository
+  python3 web/src/build.py
 fi
 echo "Done: $OUT/"
