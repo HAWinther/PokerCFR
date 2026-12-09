@@ -15,6 +15,19 @@
   a.card { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; color: inherit; text-decoration: none; }
   a.card:hover { border-color: var(--accent); }
   a.card b { display: block; font-size: 18px; margin-bottom: 4px; color: var(--accent); }
+  /* How close to GTO: a reading section under the links */
+  .about { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 10px; }
+  .about h2 { font-size: 22px; margin: 0; }
+  .about h3 { font-size: 16px; margin: 10px 0 0; }
+  .about p, .about li { color: var(--fg); }
+  .about p.lead { font-size: 16px; }
+  .about ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+  .about table { border-collapse: collapse; font-size: 14px; width: 100%; }
+  .about th, .about td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .about th { color: var(--muted); font-weight: 600; }
+  .about td.n, .about th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .about .small { font-size: 13px; color: var(--muted); }
+  @media (max-width: 560px) { .about table, .about tbody, .about tr, .about td { display: block; } .about thead { display: none; } .about tr { border-bottom: 1px solid var(--line); padding: 6px 0; } .about td { border: 0; padding: 2px 0; } .about td.n { text-align: left; font-weight: 600; } }
 </style>
 </head>
 <body>
@@ -22,11 +35,78 @@
   <h1>Razz Explorer</h1>
   <p>Heads-up limit razz, solved with counterfactual regret minimisation. Everything runs in your browser; no server.</p>
   <div class="cards">
-    <a class="card" href="trainer.html"><b>Trainer</b><span>Play random hands against the solver. Every decision you make is graded against its strategy; sixth and seventh street are solved exactly for each hand.</span></a>
+    <a class="card" href="trainer.html"><b>Trainer</b><span>Play random hands against the solver. Every decision you make is graded against its strategy; from fifth street on, the hand is solved for both ranges as it is played. Click any decision to see what every hand in that range would do.</span></a>
     <a class="card" href="explorer.html"><b>Hand explorer</b><span>Deal any upcards, pick the actions street by street, and watch both players' ranges and the strategy update.</span></a>
     <a class="card" href="third_street.html"><b>Third-street charts</b><span>Hold'em-style grids of the third-street strategy for every upcard matchup and decision.</span></a>
   </div>
-  <p>The strategy was computed with the PokerCFR solver (C++); see README.md for how it was made and how good it is.</p>
+
+  <section class="about" id="gto" aria-labelledby="gto-title">
+    <h2 id="gto-title">How close is this to GTO?</h2>
+    <p class="lead">Estimated distance from a game-theory-optimal strategy: <b>about 0.02 small bets per hand</b>, within roughly 0.015 to 0.03.
+      That is about 2 small bets, or 1 big bet, per 100 hands that a perfect counter-strategy could win against it.
+      About two thirds of that figure is measured exactly; the rest is an educated guess.</p>
+
+    <h3>How the strategy is made</h3>
+    <ul>
+      <li><b>The game.</b> Heads-up limit razz: ante 0.2, bring-in 0.3, small bet 1, big bet 2, four bets per street. All amounts are in small bets.</li>
+      <li><b>The blueprint</b> is a strategy for the whole hand. It was trained with Monte Carlo counterfactual regret minimisation
+        (discounted CFR) for 19.7 billion iterations over 60 million decision points.</li>
+      <li><b>Solved during the hand</b> (the trainer, and the explorer with its box ticked).
+        From fifth street on, the pages do not use the blueprint. Fifth street is solved for the two ranges with every card exact, with sixth-street betting included (25 iterations).
+        Sixth and seventh street are then solved exactly again (120 iterations).
+        The ranges come from the blueprint's play on the earlier streets.</li>
+    </ul>
+
+    <h3>The approximations</h3>
+    <ul>
+      <li><b>Card grouping on fourth to seventh street (blueprint only).</b> On third street every down pair is its own case. On fourth street,
+        hands are grouped into 40 classes by strength, and the opponent's two upcards are seen exactly. From fifth street on, hands fall into 24 classes
+        plus a few features (made low, dead cards), and the opponent's board is grouped into classes.
+        With solving on, this matters on third and fourth street, and through the ranges the later solves start from.</li>
+      <li><b>Betting history summarised (blueprint only).</b> The blueprint remembers the earlier betting as the pot size, who has
+        the initiative, and the third-street line in one of 9 kinds. It does not remember the full sequence of actions.</li>
+      <li><b>Finite training.</b> The training is sampled and was stopped after a fixed time. In the pages, probabilities are rounded to 1/250.</li>
+      <li><b>No seventh-street betting in the fifth-street solve.</b> When it solves fifth street, the solve treats seventh street as a showdown.
+        It values hands as if nobody bluffs or bets for value on seventh. The later sixth-street solve does include seventh-street betting.</li>
+      <li><b>Short solves.</b> 25 iterations for fifth street and 120 for sixth and seventh. More iterations did not measurably help.</li>
+      <li><b>Unsafe re-solving.</b> Each solve takes the ranges as given, without a guarantee that it cannot be exploited
+        through the earlier streets. Measured: once fifth street was solved, the "safe" variants were worse, not better.</li>
+      <li><b>Ranges inherited from the blueprint.</b> Any error on third and fourth street carries into the ranges the later solves start from.</li>
+    </ul>
+
+    <h3>What is measured</h3>
+    <table>
+      <thead><tr><th>Part of the hand</th><th>How it was measured</th><th class="n">Loss, small bets per hand</th></tr></thead>
+      <tbody>
+        <tr><td>Fifth to seventh street, as the pages play</td>
+          <td>Exact best responses from an independent exact solver, the Razz Spot Solver, on 17 sampled fifth-street spots.
+            0.077 ± 0.022 per hand that reaches fifth street, which is 17–22% of hands. The blueprint alone there: 0.62.</td>
+          <td class="n">0.013–0.016</td></tr>
+        <tr><td>Third and fourth street</td>
+          <td>Best response that sees the cards in the same classes as the blueprint finds under 2% of its total gain there.
+            That is a lower bound. On fifth street, the exact judge found about ten times what such bounds showed.</td>
+          <td class="n">0.002–0.01 (estimate)</td></tr>
+        <tr><td>Whole hand, blueprint only</td><td>Same kind of best response, every street (lower bound)</td><td class="n">≥ 0.011</td></tr>
+        <tr><td>This blueprint against the previous one</td><td>Head to head, 20 million deals (the gain from the finer fourth street)</td><td class="n">+0.0021 ± 0.0005</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Caveats</h3>
+    <ul>
+      <li><b>Exploitability is a worst case.</b> It is what a perfect opponent who knows the strategy could win, not what a human opponent wins.
+        Good limit players' edges are about 1–2 big bets per 100 hands, the same size as the estimated error. Exploiting it would take a tailored
+        counter-strategy and tens of thousands of hands. For comparison, Cepheus, the "essentially solved" limit hold'em program, is below
+        0.001 big blinds per hand, 20 to 40 times closer.</li>
+      <li><b>Small samples.</b> The exact numbers rest on 17–20 spots, so they are uncertain by about ±30%. Three more spots were too large for
+        the measuring machine's memory. All three were small pots after a called bring-in.</li>
+      <li><b>Typical play, not every line.</b> The spots come from the blueprint's own play. Lines it rarely takes are less tested.
+        If you pick actions the strategy never takes, the ranges are rebuilt from the hands least unlikely to take them, which is less reliable.</li>
+      <li><b>Third and fourth street are not measured exactly.</b> Their share is a lower bound plus a guess, and the interplay between
+        the blueprint and the solves is not measured separately.</li>
+      <li><b>A model of the game.</b> Heads-up only, with these stakes. Suits matter only for who brings in.</li>
+    </ul>
+    <p class="small">Made with the PokerCFR solver (C++); the measurements and tools are described in its README.md.</p>
+  </section>
 </main>
 </body>
 </html>
