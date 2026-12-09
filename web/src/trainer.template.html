@@ -130,6 +130,22 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .ev .mark { font: 600 11px var(--font-mono); padding: 0 5px; border-radius: 3px; color: var(--surface); }
 .ev .mark.good { background: var(--good); } .ev .mark.ok { background: var(--ok); } .ev .mark.bad { background: var(--bad); } .ev .mark.none { background: var(--muted); }
 .result { font: 600 18px var(--font-display); }
+/* Range view: the 91 down pairs (rows: the lower card, columns: the higher), coloured by what the strategy does with
+   each (raise/bet, check/call, fold); faint cells are hands the range rarely holds here */
+.ev .evlink { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; text-align: left; }
+.ev .evlink:hover, .ev .evlink.sel { color: var(--accent); text-decoration-color: var(--accent); }
+.rhead { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.rhead h3 { margin: 0; font: 600 18px var(--font-display); }
+.rgrid { display: grid; grid-template-columns: 18px repeat(13, minmax(0, 1fr)); gap: 2px; max-width: 640px; font: 500 11px var(--font-mono); }
+.rgrid .rl { display: grid; place-items: center; color: var(--muted); font-weight: 600; }
+.rc { aspect-ratio: 1.3; border-radius: 3px; display: grid; place-items: center; color: #fff; text-shadow: 0 1px 2px #0009; position: relative; cursor: default; }
+.rc.none { background: transparent; }
+.rc.zero { background: var(--soft); color: var(--muted); text-shadow: none; }
+.rc.mine { outline: 2px solid var(--fg); outline-offset: 1px; z-index: 1; }
+.rlegend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; align-items: center; }
+.rlegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.rsum { display: grid; gap: 4px; max-width: 640px; }
+@media (max-width: 600px) { .rgrid { font-size: 9px; gap: 1px; } }
 #move { display: grid; gap: 10px; }
 .loading { padding: 40px; text-align: center; color: var(--muted); }
 </style>
@@ -174,6 +190,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         <div class="row"><button type="button" class="btn ghost" id="resetstats">Reset the session</button></div>
       </section>
     </div>
+    <section class="panel" id="rangepanel" aria-label="Ranges"></section>
     <p class="note" id="meta"></p>
   </div>
 </div>
@@ -225,7 +242,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     const cards = d.slice(0, 14);
     const u0 = cards[2], u1 = cards[9];
     const bi = rank(u0) > rank(u1) || (rank(u0) === rank(u1) && SUIT_STRENGTH[suit(u0)] > SUIT_STRENGTH[suit(u1)]) ? 0 : 1;
-    G = { id: ++handCounter, cards, s: E.newHand(rank(u0), rank(u1), bi), events: [{ type: "street", street: 3 }], verdict: null, waiting: false, undo: null, counted: false, tried: {}, solving: 0 };
+    G = { id: ++handCounter, cards, s: E.newHand(rank(u0), rank(u1), bi), events: [{ type: "street", street: 3 }], verdict: null, waiting: false, undo: null, counted: false, tried: {}, solving: 0, rv: null };
     advance();
   }
   const hidden = (s, pl) => { const c = G.cards; const h = [rank(c[7 * pl]), rank(c[7 * pl + 1])]; if (s.street >= 7) h.push(rank(c[7 * pl + 6])); return h; };
@@ -295,7 +312,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     const best = st.p.indexOf(Math.max(...st.p));
     const grade = !st.visited ? "none" : st.p[k] >= GOOD ? "good" : st.p[k] >= OK ? "ok" : "bad";
     G.undo = { s, events: G.events.slice(), stats: { ...stats } };
-    G.verdict = { grade, acts, p: st.p, k, best, street: s.street, exact: st.exact || 0 };
+    G.verdict = { grade, acts, p: st.p, k, best, street: s.street, exact: st.exact || 0, ei: G.events.length };
     G.events.push({ type: "act", pl: 0, ch, grade, s });
     stats.dec++; if (grade === "bad") stats.mis++;
     save();
@@ -310,7 +327,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     if (G.s.street < 5) { G.sol5 = null; G.tried[5] = false; }
     if (G.s.street < 6) { G.sol6 = null; G.tried[6] = false; }
     if (G.s.street < 7) { G.sol7 = null; G.tried[7] = false; }
-    G.undo = null; G.verdict = null; G.waiting = false; G.counted = false;
+    G.undo = null; G.verdict = null; G.waiting = false; G.counted = false; G.rv = null;
     render();
   }
   function finish() {
@@ -373,6 +390,96 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       <div class="pot-display"><span>Pot</span><strong>${fmt(pot)}</strong><small>small bets</small></div><p class="table-msg ${cls}">${msg}</p>`;
   }
 
+  // ---- Ranges: what each down pair does at a decision, weighted by how likely the player holds it there ----
+  // The actions before event i since `street` started (the path into an on-the-fly solution at that point)
+  function pathTo(i, street) {
+    const j = G.events.findIndex(e => e.type === "street" && e.street === street);
+    return j < 0 || j >= i ? [] : G.events.slice(j + 1, i).filter(e => e.type === "act").map(e => e.ch);
+  }
+  // The strategy player pl would have used with `hid` at state s (before event i): as the bot and the grading play
+  function stratAt(s, pl, hid, i) {
+    let p = null;
+    if (s.street === 5 && G.sol5) p = G.sol5.strategy(pl, pathTo(i, 5), hid);
+    if (!p && s.street >= 6 && G.sol6) p = G.sol6.strategy(pl, pathTo(i, 6), hid);
+    if (!p && s.street === 7 && G.sol7) p = G.sol7.strategy(pl, pathTo(i, 7), hid);
+    return p || E.strategy(s, pl, hid).p;
+  }
+  // The range of player pl before event i (i < 0: now). For each down pair: weight (card combinations seen from the
+  // other player's side x the probability of the player's own actions so far) and, if pl acts there, the strategy
+  // (on seventh street averaged over the seventh card, with its weight)
+  // An action the strategy never takes would empty the range: such actions count with a tiny probability, as when
+  // the on-the-fly solves take the ranges (so after a mistake the range is the hands least unlikely to make it)
+  const FLOOR = 1e-6;
+  function rangeData(i, pl) {
+    const now = i < 0, s = now ? G.s : G.events[i].s, end = now ? G.events.length : i;
+    const acts = E.isOver(s) ? [] : E.actions(s), decides = now ? !E.isOver(s) && E.actor(s) === pl : true;
+    const n = new Array(13).fill(4);
+    for (const ups of s.ups) for (const r of ups) n[r]--;
+    if (pl === 1) for (const r of hidden(s, 0)) n[r]--;   // the bot's range as you see it: your own cards are not in it
+    const mine = pl === 0 || E.isOver(G.s) && G.s.folder < 0 ? hidden(G.s, pl).slice(0, 2).sort((a, b) => a - b) : null;
+    const past = [];
+    for (let j = 0; j < end; j++) { const e = G.events[j]; if (e.type === "act" && e.pl === pl) past.push(j); }
+    const cells = [];
+    let total = 0; const mix = new Array(acts.length).fill(0);
+    for (let x = 0; x < 13; x++) for (let y = x; y < 13; y++) {
+      const cw = x === y ? n[x] * (n[x] - 1) / 2 : n[x] * n[y];
+      if (cw <= 0) { cells.push({ x, y, w: 0, impossible: true }); continue; }
+      let l6 = 1;
+      for (const j of past) { const e = G.events[j]; if (e.s.street < 7) l6 *= Math.max(stratAt(e.s, pl, [x, y], j)[E.actions(e.s).indexOf(e.ch)], FLOOR); }
+      let w = 0; const p = new Array(acts.length).fill(0);
+      if (s.street < 7) {
+        w = cw * l6;
+        if (decides && w > 0) stratAt(s, pl, [x, y], end).forEach((q, a) => p[a] = q * w);
+      } else {
+        for (let r = 0; r < 13; r++) {
+          const nr = n[r] - (r === x) - (r === y); if (nr <= 0) continue;
+          let wr = cw * nr * l6;
+          for (const j of past) { const e = G.events[j]; if (e.s.street === 7 && wr > 0) wr *= Math.max(stratAt(e.s, pl, [x, y, r], j)[E.actions(e.s).indexOf(e.ch)], FLOOR); }
+          if (wr <= 0) continue;
+          w += wr;
+          if (decides) stratAt(s, pl, [x, y, r], end).forEach((q, a) => p[a] += q * wr);
+        }
+      }
+      total += w; p.forEach((q, a) => mix[a] += q);
+      cells.push({ x, y, w, p: w > 0 && decides ? p.map(q => q / w) : null });
+    }
+    return { s, now, decides, acts, cells, total, mix: mix.map(q => total > 0 ? q / total : 0), mine, chosen: now ? null : G.events[i].ch };
+  }
+  function rangeHTML() {
+    const ctl = `<div class="row"><button type="button" class="btn ghost" data-rnow="0">My range now</button><button type="button" class="btn ghost" data-rnow="1">The bot's range now</button>${G.rv ? `<button type="button" class="btn ghost" id="rclose">Hide</button>` : ""}</div>`;
+    if (!G.rv) return `<div class="rhead"><h3>Ranges</h3></div><p class="note">Click a decision in the hand log, or "Show my range here" after you act, to see what every hand would do there. Or look at a range now:</p>${ctl}`;
+    const { i, pl } = G.rv, d = rangeData(i, pl), who = pl === 0 ? "Your" : "The bot's", st = STREET[d.s.street].toLowerCase();
+    const title = d.now ? `${who} range now, ${st}` : `${who} range on ${st} where ${pl === 0 ? "you" : "it"} chose to ${VERB[d.chosen]}`;
+    const order = d.acts.length ? ordered(d.acts) : [];
+    const wmax = Math.max(...d.cells.map(c => c.w / (c.x === c.y ? 6 : 16)), 1e-300);
+    const cellAt = new Map(d.cells.map(c => [c.x * 13 + c.y, c]));
+    let grid = `<div class="rl"></div>` + [...R].map(r => `<div class="rl">${r}</div>`).join("");
+    for (let x = 0; x < 13; x++) {
+      grid += `<div class="rl">${R[x]}</div>`;
+      for (let y = 0; y < 13; y++) {
+        if (y < x) { grid += `<div class="rc none"></div>`; continue; }
+        const c = cellAt.get(x * 13 + y), name = R[x] + R[y], isMine = d.mine && d.mine[0] === x && d.mine[1] === y ? " mine" : "";
+        if (c.impossible || c.w <= 0) { grid += `<div class="rc zero${isMine}" title="${name}: ${c.impossible ? "not possible (cards seen)" : "never played this way"}">${name}</div>`; continue; }
+        const share = 100 * c.w / d.total, rel = c.w / (x === y ? 6 : 16) / wmax, op = (0.18 + 0.82 * Math.sqrt(Math.min(1, rel))).toFixed(2);
+        let bg = "var(--accent)", tip = `${name}: ${share.toFixed(1)}% of the range`;
+        if (c.p) {
+          let at = 0; const stops = [];
+          for (const { c: ch, k } of order) { const a = 100 * c.p[k]; stops.push(`var(--${ACT[ch][1]}) ${at.toFixed(1)}% ${(at + a).toFixed(1)}%`); at += a; }
+          bg = `linear-gradient(to right, ${stops.join(", ")})`;
+          tip += "; " + order.map(({ c: ch, k }) => `${VERB[ch]} ${(100 * c.p[k]).toFixed(0)}%`).join(", ");
+        }
+        grid += `<div class="rc${isMine}" style="background:${bg};opacity:${op}" title="${tip}">${name}</div>`;
+      }
+    }
+    const sum = d.decides ? order.map(({ c: ch, k }) => `<div class="dline${!d.now && ch === d.chosen ? " you" : ""}"><span>${ACT[ch][0]}</span><span class="track"><span style="width:${100 * d.mix[k]}%;background:var(--${ACT[ch][1]})"></span></span><span class="pct">${(100 * d.mix[k]).toFixed(1)}%</span></div>`).join("") : "";
+    const legend = d.decides ? order.map(({ c: ch }) => `<span><i style="background:var(--${ACT[ch][1]})"></i>${ACT[ch][0]}</span>`).join("") + `<span class="note">Each cell: the share of each action. Faint: rarely in the range here.</span>`
+      : `<span class="note">${E.isOver(d.s) ? "The hand is over." : `${pl === 0 ? "You are" : "The bot is"} not to act now.`} Shading: how likely each down pair is (dark: likely).</span>`;
+    const notes = [`Down cards only (rows: the lower card, columns: the higher)${d.s.street === 7 ? "; on seventh street averaged over the seventh card" : ""}.`,
+      pl === 1 ? "As you see it: your own down cards are taken out." : "As the bot sees it: from your upcards and actions.",
+      d.mine ? `Outlined: ${pl === 0 ? "your" : "the bot's"} hand.` : ""].join(" ");
+    return `<div class="rhead"><h3>${title}</h3></div>${d.decides ? `<div class="rsum">${sum}</div>` : ""}<div class="rlegend">${legend}</div><div class="rgrid" role="img" aria-label="${title}">${grid}</div><p class="note">${notes}</p>${ctl}`;
+  }
+
   function verdictHTML() {
     const v = G.verdict; if (!v) return "";
     const head = {
@@ -382,7 +489,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       none: "No advice: the solver never reached this spot in training",
     }[v.grade];
     const lines = v.grade === "none" ? "" : ordered(v.acts).map(({ c, k }) => `<div class="dline${k === v.k ? " you" : ""}"><span>${ACT[c][0]}${k === v.k ? " (you)" : ""}</span><span class="track"><span style="width:${100 * v.p[k]}%;background:var(--${ACT[c][1]})"></span></span><span class="pct">${(100 * v.p[k]).toFixed(1)}%</span></div>`).join("");
-    const buttons = G.undo ? `<div class="row"><button type="button" class="btn ghost" id="takeback">Take it back</button>${G.waiting ? `<button type="button" class="btn" id="cont">Continue the hand</button>` : ""}</div>` : "";
+    const buttons = `<div class="row"><button type="button" class="btn ghost" id="showmine">Show my range here</button>${G.undo ? `<button type="button" class="btn ghost" id="takeback">Take it back</button>${G.waiting ? `<button type="button" class="btn" id="cont">Continue the hand</button>` : ""}` : ""}</div>`;
     const src = v.exact ? `<span class="note">${v.exact === 5 ? "Fifth street: solved for both ranges for this hand (every card; the seventh street as a showdown in this solve)." : (v.exact === 6 ? "Sixth and seventh street" : "Seventh street") + ": the exact solution for both ranges, solved for this hand."}</span>` : "";
     return `<div class="verdict ${v.grade}"><h4>${head}</h4>${lines}${src}${buttons}</div>`;
   }
@@ -410,7 +517,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         cur = []; out.push({ head: `${STREET[st]} ${show}`, items: cur });
       } else {
         const mark = e.pl === 0 ? `<span class="mark ${e.grade}">${{ good: "OK", ok: "~", bad: "!", none: "?" }[e.grade]}</span>` : "";
-        cur.push(`<div class="ev">${mark}<span>${e.pl === 0 ? `You ${VERB[e.ch]}` : `Bot ${VERB3[e.ch]}`}</span></div>`);
+        const i = G.events.indexOf(e), sel = G.rv && G.rv.i === i ? " sel" : "";
+        cur.push(`<div class="ev">${mark}<button type="button" class="evlink${sel}" data-ei="${i}" title="Show the range: what each hand does here">${e.pl === 0 ? `You ${VERB[e.ch]}` : `Bot ${VERB3[e.ch]}`}</button></div>`);
       }
     }
     return out.map(x => `<div class="lstreet"><div class="sname">${x.head}</div>${x.items.join("")}</div>`).join("");
@@ -423,12 +531,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     $("move").innerHTML = moveHTML();
     $("verdict").innerHTML = verdictHTML();
     $("log").innerHTML = logHTML();
+    $("rangepanel").innerHTML = rangeHTML();
     $("st-hands").textContent = stats.hands; $("st-net").textContent = (stats.net >= 0 ? "+" : "") + fmt(stats.net);
     $("st-dec").textContent = stats.dec; $("st-mis").textContent = stats.mis + (stats.dec ? ` (${(100 * stats.mis / stats.dec).toFixed(0)}%)` : "");
     document.querySelectorAll(".act").forEach(b => b.onclick = () => heroActs(b.dataset.ch));
     const nb = $("next"); if (nb) nb.onclick = newHand;
     const tb = $("takeback"); if (tb) tb.onclick = takeBack;
     const cb = $("cont"); if (cb) cb.onclick = () => { G.waiting = false; advance(); };
+    const sm = $("showmine"); if (sm) sm.onclick = () => { G.rv = { i: G.verdict.ei, pl: 0 }; render(); $("rangepanel").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+    document.querySelectorAll(".evlink").forEach(b => b.onclick = () => { const i = +b.dataset.ei; G.rv = { i, pl: G.events[i].pl }; render(); $("rangepanel").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
+    document.querySelectorAll("[data-rnow]").forEach(b => b.onclick = () => { G.rv = { i: -1, pl: +b.dataset.rnow }; render(); });
+    const rc = $("rclose"); if (rc) rc.onclick = () => { G.rv = null; render(); };
   }
 
   $("opt-hint").onchange = () => G && render();
