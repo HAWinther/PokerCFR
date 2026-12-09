@@ -14,7 +14,7 @@
 //     the bot: the blueprint on 3rd/4th street, fifth street solved on the fly (RazzSubgame5.h), sixth and seventh
 //     street solved on the fly (RazzSubgame6.h); --resolve-from 6: from sixth street only; 8: the blueprint only
 //
-// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]
+// Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3|v4 (default v2) [--buckets N]
 //               --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin
 // Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise. Amounts are in small bets.
 #include <algorithm>
@@ -291,7 +291,7 @@ namespace {
         << ",\"params\":{\"ante\":" << P.ante << ",\"bring_in\":" << P.bring_in << ",\"small_bet\":" << P.small_bet << ",\"big_bet\":" << P.big_bet << ",\"cap\":" << P.cap << "}"
         << ",\"layout\":{\"n3\":" << L.n3 << ",\"nl\":" << L.nl << ",\"lines3\":" << L.lines3 << ",\"start\":[" << L.start[3] << "," << L.start[4] << ","
         << L.start[5] << "," << L.start[6] << "," << L.start[7] << "," << L.start[8] << "],\"buckets4\":" << g.abstraction().buckets4
-        << ",\"late_buckets\":" << g.abstraction().late_buckets << ",\"late_features\":" << (g.abstraction().late_features ? "true" : "false") << ",\"classes7\":" << (g.abstraction().classes7 ? "true" : "false")
+        << ",\"opp_boards4\":" << g.abstraction().opp_boards4 << ",\"late_buckets\":" << g.abstraction().late_buckets << ",\"late_features\":" << (g.abstraction().late_features ? "true" : "false") << ",\"classes7\":" << (g.abstraction().classes7 ? "true" : "false")
         << ",\"board_classes\":" << Game::BOARD_CLASSES << ",\"pot_levels\":" << Game::POT_LEVELS << "}"
         << ",\"graphs\":{\"third\":" << graph_json(g.graph(3)) << ",\"later\":" << graph_json(g.graph(4)) << "}}\n";
     }
@@ -347,7 +347,7 @@ int main(int argc, char ** argv) {
                  "  cfr_razz_full export-explorer [--strategy razz.mccfr] [--dir web/data/strategy]   (for the explorer and trainer in web/)\n"
                  "  cfr_razz_full play     [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8] [--iterations5 25] [--iterations6 120]\n"
                  "  cfr_razz_full selfplay [--strategy razz.mccfr] [--hands N] [--seed S] [--resolve-from 5|6|8]\n"
-                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3 (default v2) [--buckets N]\n"
+                 "Game options: --ante 0.2 --bring-in-amount 0.3 --small-bet 1 --big-bet 2 --cap 4 --abstraction v2|v1|v3|v4 (default v2) [--buckets N]\n"
                  "              --equity4 data/razz4_equity.bin --late-equity data/razz_late_equity.bin\n"
                  "Actions: i bring-in, C complete, k check, b bet, c call, f fold, r raise; streets separated by |\n";
     return 1;
@@ -385,7 +385,11 @@ int main(int argc, char ** argv) {
       const double max_minutes = std::stod(get(opt, "minutes", "0"));   // stop after this much training time (0: no limit)
       double train_seconds = 0;
       for(int64_t done = 0; done < iterations and (max_minutes <= 0 or train_seconds < 60 * max_minutes); ) {
-        const int64_t step = std::min(report, iterations - done);
+        int64_t step = std::min(report, iterations - done);
+        if(max_minutes > 0) {   // do not overrun the time limit by much: estimate the rate from the iterations so far
+          const int64_t left = train_seconds > 0 ? int64_t(double(done) / train_seconds * (60 * max_minutes - train_seconds)) + 1 : 1000000;
+          step = std::min(step, std::max<int64_t>(left, 1000000));
+        }
         const auto t0 = std::chrono::steady_clock::now();
         solver.iterate(step, threads);
         train_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
+#include <map>
 #include <random>
 #include <set>
 #include <string>
@@ -425,6 +426,31 @@ namespace TESTS {
       }
     }
 
+    // Abstraction v4: information sets in range; on fourth street the opponent's exact upcards matter
+    inline void TestRazzAbstractionV4() {
+      RAZZ::RazzFullParams p;
+      const auto e4 = RAZZ::EquityTable4v2::LoadOrCompute("data/razz4_equity.bin");
+      const auto late = RAZZ::LateEquityTable::LoadOrCompute("data/razz_late_equity.bin");
+      const RAZZ::RazzFullGame g(p, e4, late, RAZZ::RazzAbstraction::v4()), g2(p, e4, late, RAZZ::RazzAbstraction::v2());
+      Check(g.num_infosets() > g2.num_infosets(), "v4 should be larger than v2");
+      std::mt19937_64 rng(5);
+      std::map<size_t, std::pair<int, int>> seen;   // fourth-street information set -> the opponent's upcards
+      for(int hand = 0; hand < 20000; hand++) {
+        auto s = g.deal(rng);
+        while(not g.is_terminal(s)) {
+          const size_t I = g.infoset(s);
+          Check(I < g.num_infosets(), "v4 information set out of range");
+          if(s.street == 4) {
+            const int o = 1 - g.current_player(s);
+            std::pair<int, int> b{std::min(s.card[7 * o + 2] % 13, s.card[7 * o + 3] % 13), std::max(s.card[7 * o + 2] % 13, s.card[7 * o + 3] % 13)};
+            auto [it, fresh] = seen.emplace(I, b);
+            Check(fresh or it->second == b, "v4: one fourth-street information set for two opponent boards");
+          }
+          g.apply(s, int(rng() % size_t(g.num_actions(s))));
+        }
+      }
+    }
+
     // Fifth street (RazzSubgame5.h): the exact value under uniform play against a simulation with real cards
     inline void TestFifthStreetSubgame() {
       RAZZ::RazzFullParams params;
@@ -570,6 +596,8 @@ namespace TESTS {
       std::cout << "Sixth-street subgame solving passed\n";
       TestFifthStreetSubgame();
       std::cout << "Fifth-street subgame solving passed\n";
+      TestRazzAbstractionV4();
+      std::cout << "Abstraction v4 passed\n";
     }
   }
 }

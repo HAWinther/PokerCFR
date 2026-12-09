@@ -110,7 +110,8 @@ const RazzEngine = (() => {
       }
       if (s.street === 4) {
         const bucket = bins.bucket4[idx4([hidden[0], hidden[1], mine[0], mine[1]]) * 91 + pairIdx(theirs[0], theirs[1])];
-        const key = (bucket * 26 + bc26(mine[0], mine[1])) * 26 + bc26(theirs[0], theirs[1]);
+        const ob = L.opp_boards4 === 91 ? pairIdx(theirs[0], theirs[1]) : bc26(theirs[0], theirs[1]);   // v4: the opponent's upcards exactly
+        const key = (bucket * 26 + bc26(mine[0], mine[1])) * (L.opp_boards4 || 26) + ob;
         return (((key * 2 + ibi) * L.lines3 + s.line3) * 2 + ifirst) * L.nl + s.node;
       }
       const nup = upcards(s.street), myUps = mine.slice(0, nup), opUps = theirs.slice(0, nup);

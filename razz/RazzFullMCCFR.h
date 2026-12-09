@@ -175,22 +175,28 @@ namespace RAZZ {
   //   v3: v2 with 32 buckets on fifth and sixth street, and on seventh street your exact low class instead of an
   //       equity bucket (made lows: the highest two cards; four-card lows: the highest card; 56 classes), with
   //       the opponent's four upcards as (different ranks, highest-card group).
+  //   v4: v2 with a finer fourth street (fifth to seventh street are solved on the fly in play): 40 buckets and the
+  //       opponent's two upcards exactly (91 pairs of ranks instead of 26 classes: highest card, paired or not).
   struct RazzAbstraction {
     int buckets4 = 20, late_buckets = 16;
     bool late_features = false;
     bool classes7 = false;
+    int opp_boards4 = 26;           // fourth street: the opponent's upcards as 26 classes, or 91 (exact pairs of ranks)
     static RazzAbstraction v1() { return {}; }
     static RazzAbstraction v2() { return {30, 24, true, false}; }
     static RazzAbstraction v3() { return {30, 32, true, true}; }
+    static RazzAbstraction v4() { return {40, 24, true, false, 91}; }
     static RazzAbstraction named(const std::string & n) {
       if(n == "v1") return v1();
       if(n == "v2") return v2();
       if(n == "v3") return v3();
-      throw std::runtime_error("Unknown abstraction " + n + " (v1, v2 or v3)");
+      if(n == "v4") return v4();
+      throw std::runtime_error("Unknown abstraction " + n + " (v1, v2, v3 or v4)");
     }
     std::string describe() const {
       std::ostringstream s;
       if(not late_features) s << "abstraction v1 (" << buckets4 << "/" << late_buckets << " buckets)";
+      else if(opp_boards4 == 91) s << "abstraction v4 (" << buckets4 << "/" << late_buckets << " buckets, the opponent's fourth-street board exactly, made/dead-cards features)";
       else if(not classes7) s << "abstraction v2 (" << buckets4 << "/" << late_buckets << " buckets, made/dead-cards features)";
       else s << "abstraction v3 (" << buckets4 << "/" << late_buckets << " buckets, made/dead-cards features, seventh-street low classes)";
       return s.str();
@@ -231,7 +237,7 @@ namespace RAZZ {
         int k = 0;
         for(int a = 0; a < NRANKS; a++) for(int b = a; b < NRANKS; b++) pair_index[a][b] = pair_index[b][a] = k++;
         size3 = size_t(91) * 13 * 13 * 2 * n3;
-        size4 = size_t(nbuckets4) * 26 * 26 * 2 * lines3 * 2 * nl;
+        size4 = size_t(nbuckets4) * 26 * size_t(abstraction.opp_boards4) * 2 * lines3 * 2 * nl;
         start_of[3] = 0;
         start_of[4] = size3;
         start_of[5] = size3 + size4;
@@ -303,8 +309,8 @@ namespace RAZZ {
             for(int k = 0; k < 4; k++) own[rank(mine[k])]++;
             opp[rank(theirs[2])]++; opp[rank(theirs[3])]++;
             const int bucket = bucket4(own, opp);
-            s.card_key[pl] = uint32_t((bucket * 26 + RazzThirdFourthGame::board_class(rank(mine[2]), rank(mine[3]))) * 26
-                                      + RazzThirdFourthGame::board_class(rank(theirs[2]), rank(theirs[3])));
+            const int opp_board = ab.opp_boards4 == 91 ? pair_index[rank(theirs[2])][rank(theirs[3])] : RazzThirdFourthGame::board_class(rank(theirs[2]), rank(theirs[3]));
+            s.card_key[pl] = uint32_t((bucket * 26 + RazzThirdFourthGame::board_class(rank(mine[2]), rank(mine[3]))) * ab.opp_boards4 + opp_board);
           } else if(s.street <= 7) {
             const int known = s.street == 7 ? 7 : s.street, nup = upcards(s.street);
             std::array<uint8_t, NRANKS> own{}, board{};

@@ -90,3 +90,10 @@
   the top and you at the bottom, nameplates with the player's status and a turn light, drawn playing cards (your
   down cards raised and outlined, the bot's face down until the showdown), each player's bet this street as chips,
   and the street, pot and result in the middle. Fold, call/check and bet/raise buttons have their own colours.
+
+# Abstraction v4
+- `--abstraction v4`: v2 with a finer fourth street (40 buckets, the opponent's upcards exactly): 60 million
+  information sets. The pages and the explorer export support it (`opp_boards4` in the manifest).
+- A v4 best response against the v2 blueprint finds about 0.0013 small bets per hand on fourth street (lower bound).
+- `tools/solve_razz.sh`: `BR_ABSTRACTION` (the measurements' responder), `EXPORT=0` (do not replace web/'s data).
+

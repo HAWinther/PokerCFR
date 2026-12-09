@@ -239,6 +239,25 @@ cfr_razz_full br --abstraction v1 --br-abstraction v2 --strategy old.mccfr
 cfr_razz_full compare --strategy razz.mccfr --vs old.mccfr --vs-abstraction v1
 ```
 
+### Abstraction v4: a finer fourth street (`--abstraction v4`)
+
+With fifth to seventh street solved on the fly in play, the blueprint matters most on third and fourth street.
+v4 is v2 with fourth street refined: 40 buckets (v2: 30) and the opponent's two upcards exactly (91 pairs of ranks;
+v2: 26 classes, highest card and paired or not). 34 million fourth-street information sets (v2: 7.3 million), 60
+million in all; the strategy file is 1.4 GB, the solve needs about 1.5 GB.
+
+How much does v2 give away on fourth street? A best response with v4's information (3 rounds of 50 million
+hands) finds 0.0130 small bets per hand in all, of which about 0.0013 on fourth street (v3's responder, which sees
+fourth street like v2, found 0.0004 there). That is a lower bound (the responder too only sees buckets); the
+measured gains from fifth street on were several times larger than such bounds. Third street (exact cards) shows
+no gain above 2%.
+
+```sh
+ABSTRACTION=v4 OUT=razz_v4 EXPORT=0 tools/solve_razz.sh 8 8           # 8 hours on 8 cores; keep web/ on v2
+build/cfr_razz_full compare --abstraction v4 --strategy razz_v4/razz.mccfr --vs strategies/razz_v2_11B.mccfr --vs-abstraction v2
+build/cfr_razz_full br --abstraction v4 --strategy razz_v4/razz.mccfr --br-abstraction v4
+```
+
 ### Seventh street solved on the fly (`RazzSubgame.h`, and in the explorer and trainer)
 
 When a hand reaches seventh street, the rest is a small game: one big-bet street, each player's three hidden

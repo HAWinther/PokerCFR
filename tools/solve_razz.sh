@@ -3,7 +3,8 @@
 #
 #   tools/solve_razz.sh [hours] [threads]          e.g. tools/solve_razz.sh 24 32
 #
-# Environment (optional): ABSTRACTION=v2 (or v1, v3)   OUT=razz_long (output folder)
+# Environment (optional): ABSTRACTION=v2 (or v1, v3, v4)   OUT=razz_long (output folder)
+#   BR_ABSTRACTION=v3 (the measurements' responder)   EXPORT=1 (0: do not export to web/ at the end)
 #
 # Safe to interrupt and run again: it resumes from the last saved state (saved every few minutes).
 # It writes, in $OUT/:
@@ -20,6 +21,8 @@ ABS=${ABSTRACTION:-v2}
 OUT=${OUT:-razz_long}
 UNIT=${UNIT_MINUTES:-60}              # minutes per "hour" (for testing the script quickly)
 BR_ARGS=${BR_ARGS:-}                  # extra options for the measurements, e.g. "--samples 5000000"
+BR_ABS=${BR_ABSTRACTION:-v3}          # the measurements' responder (v4 sees fourth street finer)
+EXPORT=${EXPORT:-1}                   # 0: leave web/ as it is
 cd "$(dirname "$0")/.."
 
 echo "Building ..."
@@ -55,15 +58,15 @@ for snap in 1 2 4 8 16 32 64 128; do
   tail -1 "$OUT/solve.log"
 done
 
-echo "Measuring the snapshots (exploitability lower bounds, responder with v3 information) ..."
+echo "Measuring the snapshots (exploitability lower bounds, responder with $BR_ABS information) ..."
 for f in "$OUT"/razz_*h.mccfr; do
   log="$OUT/br_$(basename "${f%.mccfr}" | sed "s/razz_//").log"
   [ -f "$log" ] && continue
-  $TOOL br --abstraction "$ABS" --br-abstraction v3 --threads "$THREADS" $BR_ARGS --strategy "$f" > "$log" 2>&1
+  $TOOL br --abstraction "$ABS" --br-abstraction "$BR_ABS" --threads "$THREADS" $BR_ARGS --strategy "$f" > "$log" 2>&1
   grep "exploitability >=" "$log" | sed "s|^|$(basename "$f"): |"
 done
 
-if [ -f web/src/build.py ]; then
+if [ "$EXPORT" = 1 ] && [ -f web/src/build.py ]; then
   echo "Exporting the strategy to web/data and rebuilding the pages ..."
   $TOOL export-explorer --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --dir web/data/strategy > /dev/null
   $TOOL export --abstraction "$ABS" --strategy "$OUT/razz.mccfr" --out web/data/third_street.json > /dev/null
