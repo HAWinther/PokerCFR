@@ -97,3 +97,8 @@
 - A v4 best response against the v2 blueprint finds about 0.0013 small bets per hand on fourth street (lower bound).
 - `tools/solve_razz.sh`: `BR_ABSTRACTION` (the measurements' responder), `EXPORT=0` (do not replace web/'s data).
 
+
+# CI test fixtures
+- Share coarse in-memory equity fixtures between the third/fourth-street, full-hand and v4
+  abstraction tests. CTest runs from the build directory; the v4 test no longer tries to load
+  or create production `data/*.bin` caches there. Its information-set assertions are unchanged.

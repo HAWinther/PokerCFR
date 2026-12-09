@@ -32,6 +32,26 @@ namespace TESTS {
       if(not ok) throw std::runtime_error("Test Failed: CFR: " + what);
     }
 
+    // Structural/rules tests use coarse, in-memory fixtures. They must not depend on
+    // the working directory, read production caches, or generate cache files.
+    inline const RAZZ::EquityTable4v2 & FourthStreetEquityForTests() {
+      static const auto table = [] {
+        RAZZ::EquityTable4v2 value;
+        value.compute(50, 0, false);
+        return value;
+      }();
+      return table;
+    }
+
+    inline const RAZZ::LateEquityTable & LateStreetEquityForTests() {
+      static const auto table = [] {
+        RAZZ::LateEquityTable value;
+        value.compute(200000, 0, 200, false);
+        return value;
+      }();
+      return table;
+    }
+
     inline void TestKuhn() {
       CFR::KuhnGame g;
       CFR::Solver s(g);
@@ -131,8 +151,7 @@ namespace TESTS {
     }
 
     inline void TestRazzThirdFourth() {
-      RAZZ::EquityTable4v2 eq;
-      eq.compute(50, 0, false);   // coarse
+      const auto & eq = FourthStreetEquityForTests();
       RAZZ::RazzParams p;
       RAZZ::RazzThirdFourthGame g(p, eq);
       std::mt19937_64 rng(3);
@@ -179,10 +198,8 @@ namespace TESTS {
     }
 
     inline void TestRazzFull() {
-      RAZZ::EquityTable4v2 eq4;
-      eq4.compute(50, 0, false);       // coarse
-      RAZZ::LateEquityTable late;
-      late.compute(200000, 0, 200, false);
+      const auto & eq4 = FourthStreetEquityForTests();
+      const auto & late = LateStreetEquityForTests();
       RAZZ::RazzFullParams p;
       using G = RAZZ::RazzFullGame;
       G g(p, eq4, late);
@@ -429,8 +446,8 @@ namespace TESTS {
     // Abstraction v4: information sets in range; on fourth street the opponent's exact upcards matter
     inline void TestRazzAbstractionV4() {
       RAZZ::RazzFullParams p;
-      const auto e4 = RAZZ::EquityTable4v2::LoadOrCompute("data/razz4_equity.bin");
-      const auto late = RAZZ::LateEquityTable::LoadOrCompute("data/razz_late_equity.bin");
+      const auto & e4 = FourthStreetEquityForTests();
+      const auto & late = LateStreetEquityForTests();
       const RAZZ::RazzFullGame g(p, e4, late, RAZZ::RazzAbstraction::v4()), g2(p, e4, late, RAZZ::RazzAbstraction::v2());
       Check(g.num_infosets() > g2.num_infosets(), "v4 should be larger than v2");
       std::mt19937_64 rng(5);
