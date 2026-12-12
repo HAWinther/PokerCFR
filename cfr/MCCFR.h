@@ -24,6 +24,9 @@
 // Tables are shared between threads (lock-free updates with compare-and-swap).
 //=====================================================================================
 
+#include "ActionBuffer.h"
+#include "SimultaneousUpdate.h"
+#include <array>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -31,6 +34,7 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <limits>
 #include <mutex>
 #include <random>
 #include <stdexcept>
@@ -41,6 +45,9 @@
 namespace MCCFR {
 
   namespace detail {
+    inline void checksum_bytes(uint64_t & hash, const char * bytes, size_t n) {
+      for(size_t i = 0; i < n; i++) { hash ^= static_cast<unsigned char>(bytes[i]); hash *= 1099511628211ULL; }
+    }
     inline void atomic_add(std::atomic<float> & x, float d) {
       float old = x.load(std::memory_order_relaxed);
       while(not x.compare_exchange_weak(old, old + d, std::memory_order_relaxed)) {}
@@ -52,8 +59,13 @@ namespace MCCFR {
     public:
       using State = typename GAME::State;
 
-      explicit Solver(const GAME & game) : g(game), na_max(game.max_actions()), n_infosets(game.num_infosets()),
-        regret(new std::atomic<float>[n_infosets * na_max]()), strategy_sum(new std::atomic<float>[n_infosets * na_max]()) {}
+      explicit Solver(const GAME & game, size_t max_table_bytes = std::numeric_limits<size_t>::max())
+        : g(game), na_max(game.max_actions()), n_infosets(game.num_infosets()),
+          n_entries(checked_entries(n_infosets, na_max, max_table_bytes)),
+          regret(new std::atomic<float>[n_entries]()), strategy_sum(new std::atomic<float>[n_entries]()) {}
+
+      size_t table_bytes() const { return 2 * n_entries * sizeof(std::atomic<float>); }
+      static constexpr size_t inactive_infoset = std::numeric_limits<size_t>::max();
 
       int64_t iterations() const { return iteration.load(); }
       // Two players unless the game says otherwise (GAME::num_players()); each iteration traverses for every player
@@ -77,43 +89,47 @@ namespace MCCFR {
       int64_t discount_interval = 0;
       int64_t discount_until = 0;
 
-      // Runs n iterations (each: one deal, both players traverse) on `threads` threads
+      // Runs n iterations (each: a fresh deal per traversing player) on `threads` threads
       void iterate(int64_t n, int threads = 0, uint64_t seed = 0) {
-        while(n > 0) {
-          int64_t chunk = n;
-          const int64_t now = iteration.load();
-          const bool discounting = discount_interval > 0 and (discount_until < 0 or now < discount_until);
-          if(discounting) chunk = std::min(chunk, (now / discount_interval + 1) * discount_interval - now);
-          run_threads(threads, [&](int t, int nthreads) {
-            std::mt19937_64 rng(seed_for(seed + uint64_t(now), t));
-            for(int64_t k = t; k < chunk; k += nthreads) {
-              const int64_t it = ++iteration;
-              for(int player = 0; player < num_players(); player++) {
-                State s = g.deal(rng);
-                const bool prune = prune_after >= 0 and it > prune_after and double(rng() >> 11) * 0x1.0p-53 < prune_probability;
-                traverse(s, player, rng, it, nullptr, prune);
-              }
-            }
-          });
-          n -= chunk;
-          const int64_t after = iteration.load();
-          if(discounting and after % discount_interval == 0 and (discount_until < 0 or after <= discount_until)) {
-            const int64_t k = after / discount_interval;
-            const float f = float(double(k) / double(k + 1));
-            run_threads(threads, [&](int t, int nthreads) {
-              const size_t total = n_infosets * na_max;
-              for(size_t i = size_t(t); i < total; i += size_t(nthreads)) {
-                regret[i].store(regret[i].load(std::memory_order_relaxed) * f, std::memory_order_relaxed);
-                strategy_sum[i].store(strategy_sum[i].load(std::memory_order_relaxed) * f, std::memory_order_relaxed);
-              }
-            });
-          }
-        }
+        if constexpr(shared_policy) throw std::invalid_argument("Shared simultaneous tables require iterate_full_mixture");
+        else iterate_impl<false>(n, threads, seed);
+      }
+
+      // Chance-sampled CFR for a one-shot simultaneous game encoded as two hidden sequential
+      // decisions (player 0 then player 1), each with max_actions() actions and one infoset per seat.
+      // Optional game hooks return that seat's private infoset and all its action EVs against
+      // the supplied opponent mixture, in the solver's action order. They must not expose chance
+      // outcomes or the other player's action through the infoset. Each iteration still samples
+      // two independent deals and alternates the regret updates, as in iterate(). Only opponent
+      // action sampling is integrated out; this is not a full-chance or full-resolution solve.
+      // A symmetric game may opt into shared rows with shared_simultaneous_policy=true. It must
+      // additionally project policy snapshots via simultaneous_project() and return orbit-averaged
+      // action values. In this mode inactive_infoset means fixed uniform play outside a test window;
+      // each traverser averages its own pre-update policy once. See TaiwaneseSharedGame.h.
+      void iterate_full_mixture(int64_t n, int threads = 0, uint64_t seed = 0)
+        requires requires(const GAME & game, const State & s, double * out) {
+          game.simultaneous_infoset(s, 0);
+          game.simultaneous_values(s, 0, out, out);
+        } {
+        if(num_players() != 2) throw std::invalid_argument("Full-mixture updates require two players");
+        if(prune_after >= 0) throw std::invalid_argument("Pruning is not supported by full-mixture updates");
+        iterate_impl<true>(n, threads, seed);
+      }
+
+      // Independent dense-storage reference for fixed conditional chance batches.
+      void iterate_conditional_mixture(int64_t n,unsigned batch,uint64_t seed=42)
+        requires requires(const GAME & game,const State & state,std::mt19937_64 & rng) {
+          game.conditional_deal(state,0,rng);
+        } {
+        if(!seed||!shared_policy||num_players()!=2||prune_after>=0||batch<1||batch>256)
+          throw std::invalid_argument("Conditional updates require a shared two-seat game, no pruning and batch 1..256");
+        iterate_impl<true>(n,1,seed,batch);
       }
 
       // Trains this solver as a best response for `player` against `opponent`'s (fixed) average strategy
       void iterate_best_response(const Solver & opponent, int player, int64_t n, int threads = 0, uint64_t seed = 0) {
-        run_threads(threads, [&](int t, int nthreads) {
+        if constexpr(shared_policy) throw std::invalid_argument("Use a separate response learner for shared tables");
+        else run_threads(threads, [&](int t, int nthreads) {
           std::mt19937_64 rng(seed_for(seed, t) ^ 0xB5);
           for(int64_t k = t; k < n; k += nthreads) {
             const int64_t it = ++iteration;
@@ -224,58 +240,159 @@ namespace MCCFR {
         return {mean, std::sqrt(var / double(deals))};
       }
 
-      void save(const std::string & path) const {
+      // Call only with training stopped. The legacy layout is preserved by default; checked=true
+      // writes v2 with an FNV-1a checksum for accidental corruption detection (not authentication).
+      // Both variants use a fixed 64 KiB scratch buffer rather than a table-sized temporary.
+      void save(const std::string & path, bool checked = false) const {
         std::ofstream out(path, std::ios::binary);
         if(not out) throw std::runtime_error("Cannot write " + path);
-        const std::string header = "PokerLibrary MCCFR v1\n" + g.name() + "\n";
-        const uint64_t hsize = header.size(), n = n_infosets * na_max;
-        const int64_t it = iteration.load();
-        out.write(reinterpret_cast<const char *>(&hsize), sizeof hsize);
-        out.write(header.data(), std::streamsize(hsize));
-        out.write(reinterpret_cast<const char *>(&it), sizeof it);
-        out.write(reinterpret_cast<const char *>(&averaging_starts_at), sizeof averaging_starts_at);
-        out.write(reinterpret_cast<const char *>(&n), sizeof n);
-        std::vector<float> buf(n);
-        for(uint64_t i = 0; i < n; i++) buf[i] = regret[i].load();
-        out.write(reinterpret_cast<const char *>(buf.data()), std::streamsize(n * sizeof(float)));
-        for(uint64_t i = 0; i < n; i++) buf[i] = strategy_sum[i].load();
-        out.write(reinterpret_cast<const char *>(buf.data()), std::streamsize(n * sizeof(float)));
+        const std::string header = std::string(checked ? "PokerLibrary MCCFR v2\n" : "PokerLibrary MCCFR v1\n") + g.name() + "\n";
+        const uint64_t hsize = header.size(), n = n_entries;
+        const int64_t it = iteration.load();uint64_t hash = 14695981039346656037ULL;
+        auto write = [&](const void * data, size_t bytes) {
+          out.write(static_cast<const char *>(data), std::streamsize(bytes));
+          if(checked) detail::checksum_bytes(hash, static_cast<const char *>(data), bytes);
+          if(not out) throw std::runtime_error("Cannot write " + path);
+        };
+        write(&hsize, sizeof hsize);write(header.data(), header.size());
+        write(&it, sizeof it);write(&averaging_starts_at, sizeof averaging_starts_at);write(&n, sizeof n);
+        std::array<float,16384> buf;
+        for(const auto * table : {regret.get(), strategy_sum.get()})
+          for(size_t offset = 0; offset < n_entries; offset += buf.size()) {
+            const size_t count = std::min(buf.size(), n_entries - offset);
+            for(size_t i = 0; i < count; i++) buf[i] = table[offset+i].load();
+            write(buf.data(), count * sizeof(float));
+          }
+        if(checked) out.write(reinterpret_cast<const char *>(&hash), sizeof hash);
+        out.close();if(not out) throw std::runtime_error("Cannot finish writing " + path);
       }
+      // Validate the complete file before touching tables/counters, then stream it into place.
+      // No concurrent training or modification of the input file is supported during loading.
       void load(const std::string & path) {
         std::ifstream in(path, std::ios::binary);
         if(not in) throw std::runtime_error("Cannot read " + path);
-        uint64_t hsize = 0, n = 0;
-        in.read(reinterpret_cast<char *>(&hsize), sizeof hsize);
+        auto read = [&](void * data, size_t bytes) {
+          in.read(static_cast<char *>(data), std::streamsize(bytes));
+          if(not in) throw std::runtime_error(path + ": truncated or unreadable checkpoint");
+        };
+        uint64_t hsize = 0, n = 0;read(&hsize, sizeof hsize);
         if(hsize > 100000) throw std::runtime_error(path + " is not an MCCFR strategy file");
-        std::string header(hsize, ' ');
-        in.read(header.data(), std::streamsize(hsize));
-        const std::string expected_header = "PokerLibrary MCCFR v1\n" + g.name() + "\n";
-        if(header != expected_header) throw std::runtime_error(path + " was saved for another game:\n  " + header + "expected:\n  " + expected_header);
-        int64_t it = 0;
-        in.read(reinterpret_cast<char *>(&it), sizeof it);
-        in.read(reinterpret_cast<char *>(&averaging_starts_at), sizeof averaging_starts_at);
-        in.read(reinterpret_cast<char *>(&n), sizeof n);
-        if(n != n_infosets * na_max) throw std::runtime_error(path + ": the strategy does not match the game");
-        std::vector<float> buf(n);
-        in.read(reinterpret_cast<char *>(buf.data()), std::streamsize(n * sizeof(float)));
-        for(uint64_t i = 0; i < n; i++) regret[i].store(buf[i]);
-        in.read(reinterpret_cast<char *>(buf.data()), std::streamsize(n * sizeof(float)));
-        for(uint64_t i = 0; i < n; i++) strategy_sum[i].store(buf[i]);
-        if(not in) throw std::runtime_error(path + ": file is truncated");
-        iteration = it;
+        std::string header(hsize, ' ');read(header.data(), header.size());
+        const bool checked = header == "PokerLibrary MCCFR v2\n" + g.name() + "\n";
+        if(not checked and header != "PokerLibrary MCCFR v1\n" + g.name() + "\n")
+          throw std::runtime_error(path + ": checkpoint version or game identity mismatch");
+        uint64_t hash = 14695981039346656037ULL;
+        if(checked) { detail::checksum_bytes(hash, reinterpret_cast<const char *>(&hsize), sizeof hsize);detail::checksum_bytes(hash, header.data(), header.size()); }
+        auto read_hashed = [&](void * data, size_t bytes) { read(data, bytes);if(checked) detail::checksum_bytes(hash, static_cast<const char *>(data), bytes); };
+        int64_t it = 0, warmup = 0;
+        read_hashed(&it, sizeof it);read_hashed(&warmup, sizeof warmup);read_hashed(&n, sizeof n);
+        if(n != n_entries or it < 0) throw std::runtime_error(path + ": invalid checkpoint dimensions/counters");
+        const auto payload = in.tellg();
+        in.seekg(0, std::ios::end);const auto length = in.tellg();
+        if(length < payload or uint64_t(length - payload) != 2*n*sizeof(float) + (checked ? sizeof(hash) : 0))
+          throw std::runtime_error(path + ": truncated checkpoint or trailing data");
+        in.seekg(payload);std::array<float,16384> buf;
+        for(int table = 0; table < 2; table++)
+          for(size_t offset = 0; offset < n_entries; offset += buf.size()) {
+            const size_t count = std::min(buf.size(), n_entries - offset);read_hashed(buf.data(), count * sizeof(float));
+            for(size_t i = 0; i < count; i++) if(not std::isfinite(buf[i]) or (table == 1 and buf[i] < 0))
+              throw std::runtime_error(path + ": invalid checkpoint table value");
+          }
+        if(checked) { uint64_t expected = 0;read(&expected, sizeof expected);if(hash != expected) throw std::runtime_error(path + ": checkpoint checksum mismatch"); }
+        in.clear();in.seekg(payload);
+        for(auto * table : {regret.get(), strategy_sum.get()})
+          for(size_t offset = 0; offset < n_entries; offset += buf.size()) {
+            const size_t count = std::min(buf.size(), n_entries - offset);read(buf.data(), count * sizeof(float));
+            for(size_t i = 0; i < count; i++) table[offset+i].store(buf[i]);
+          }
+        averaging_starts_at = warmup;iteration = it;
       }
 
     private:
+      static constexpr bool shared_policy = [] {
+        if constexpr(requires { GAME::shared_simultaneous_policy; }) return GAME::shared_simultaneous_policy;
+        else return false;
+      }();
+      template<bool FullMixture> void iterate_impl(int64_t n, int threads, uint64_t seed,unsigned batch=1) {
+        while(n > 0) {
+          int64_t chunk = n;
+          const int64_t now = iteration.load();
+          const bool discounting = discount_interval > 0 and (discount_until < 0 or now < discount_until);
+          if(discounting) chunk = std::min(chunk, (now / discount_interval + 1) * discount_interval - now);
+          run_threads(threads, [&](int t, int nthreads) {
+            std::mt19937_64 rng(seed_for(seed + uint64_t(now), t));
+            for(int64_t k = t; k < chunk; k += nthreads) {
+              const int64_t it = ++iteration;
+              for(int player = 0; player < num_players(); player++) {
+                State s = g.deal(rng);
+                const bool prune = prune_after >= 0 and it > prune_after and double(rng() >> 11) * 0x1.0p-53 < prune_probability;
+                if constexpr(FullMixture) simultaneous_update(s, player, it,rng,batch,seed);
+                else traverse(s, player, rng, it, nullptr, prune);
+              }
+            }
+          });
+          n -= chunk;
+          const int64_t after = iteration.load();
+          if(discounting and after % discount_interval == 0 and (discount_until < 0 or after <= discount_until)) {
+            const int64_t k = after / discount_interval;
+            const float f = float(double(k) / double(k + 1));
+            run_threads(threads, [&](int t, int nthreads) {
+              const size_t total = n_infosets * na_max;
+              for(size_t i = size_t(t); i < total; i += size_t(nthreads)) {
+                regret[i].store(regret[i].load(std::memory_order_relaxed) * f, std::memory_order_relaxed);
+                strategy_sum[i].store(strategy_sum[i].load(std::memory_order_relaxed) * f, std::memory_order_relaxed);
+              }
+            });
+          }
+        }
+      }
+
+      // Match the generic traversal's averaging weights: player 1 is encountered once per
+      // player-0 action, while player 0 is encountered once in a player-1 traversal. The constant
+      // factor cancels when normalising a seat's policy, and keeps checkpoints interchangeable.
+      void simultaneous_update(const State & s,int player,int64_t it,std::mt19937_64 &,unsigned batch,uint64_t seed) {
+        if constexpr(shared_policy) {
+          auto snapshot=[&](size_t row,double * out){regret_matching(row,na_max,out);};
+          auto update=[&](size_t row,const double * sigma,const double * values,double value,bool average){
+            for(int a=0;a<na_max;a++)detail::atomic_add(regret[row*na_max+a],float(values[a]-value));
+            if(average)for(int a=0;a<na_max;a++)detail::atomic_add(strategy_sum[row*na_max+a],float(sigma[a]));
+          };
+          if(batch==1)detail::shared_simultaneous_update(g,s,player,it,averaging_starts_at,snapshot,update);
+          else if constexpr(requires(std::mt19937_64 & rng) { g.conditional_deal(s,player,rng); }) {
+            std::mt19937_64 conditional_rng(detail::conditional_seed(seed,it,player));
+            detail::shared_conditional_update(g,s,player,it,averaging_starts_at,batch,[&]{return g.conditional_deal(s,player,conditional_rng);},snapshot,update);
+          }
+          else throw std::invalid_argument("Game does not support conditional batches");
+        } else {
+          const size_t own=g.simultaneous_infoset(s,player), other=g.simultaneous_infoset(s,1-player);
+          if(own>=n_infosets||other>=n_infosets||own==other) throw std::invalid_argument("Simultaneous updates require distinct valid seat infosets");
+          detail::ActionBuffer<double> sigma(na_max),opponent(na_max),values(na_max);
+          regret_matching(own,na_max,sigma.data());regret_matching(other,na_max,opponent.data());
+          g.simultaneous_values(s,player,opponent.data(),values.data());
+          double value=0;for(int a=0;a<na_max;a++) value+=sigma.data()[a]*values.data()[a];
+          for(int a=0;a<na_max;a++) detail::atomic_add(regret[own*na_max+a],float(values.data()[a]-value));
+          if(it>averaging_starts_at) {
+            const int weight=player==0?na_max:1;
+            for(int a=0;a<na_max;a++) detail::atomic_add(strategy_sum[other*na_max+a],float(weight*opponent.data()[a]));
+          }
+        }
+      }
+
       const GAME & g;
       const int na_max;
-      const size_t n_infosets;
+      const size_t n_infosets, n_entries;
+      static size_t checked_entries(size_t rows, int actions, size_t budget) {
+        constexpr size_t bytes_per_entry = 2 * sizeof(std::atomic<float>);
+        if(actions < 1 || !rows || rows > std::numeric_limits<size_t>::max()/size_t(actions)/bytes_per_entry)
+          throw std::invalid_argument("Invalid or overflowing solver table dimensions");
+        const size_t entries = rows * size_t(actions);
+        if(entries * bytes_per_entry > budget) throw std::invalid_argument("Solver tables require "+std::to_string(entries * bytes_per_entry)+" bytes, exceeding memory budget "+std::to_string(budget));
+        return entries;
+      }
       std::unique_ptr<std::atomic<float>[]> regret, strategy_sum;
       std::atomic<int64_t> iteration{0};
 
-      static uint64_t seed_for(uint64_t seed, int t) {
-        if(seed == 0) seed = (uint64_t(std::random_device{}()) << 32) ^ std::random_device{}();
-        return seed * 0x9E3779B97F4A7C15ull + uint64_t(t) * 0xD1B54A32D192ED03ull + 1;
-      }
+      static uint64_t seed_for(uint64_t seed, int t) { return detail::sampler_seed(seed,t); }
 
       template<class F> void run_threads(int threads, F && f) { run_threads_static(threads, f); }
       template<class F> static void run_threads_static(int threads, F && f) {
@@ -307,11 +424,15 @@ namespace MCCFR {
         if(g.is_terminal(s)) return g.utility(s, player);
         const int p = g.current_player(s), na = g.num_actions(s);
         const size_t I = g.infoset(s);
-        double sigma[8];
+        detail::ActionBuffer<double> sigma_buffer(na);
+        double * sigma = sigma_buffer.data();
         if(p == player) {
           regret_matching(I, na, sigma);
-          double va[8], v = 0;
-          bool explore[8];
+          detail::ActionBuffer<double> va_buffer(na);
+          double * va = va_buffer.data();
+          double v = 0;
+          detail::ActionBuffer<bool> explore_buffer(na);
+          bool * explore = explore_buffer.data();
           int nexplore = 0;
           for(int a = 0; a < na; a++) {
             // only actions the current strategy never plays (sigma = 0) are skipped, so the value stays exact
@@ -347,7 +468,8 @@ namespace MCCFR {
 
       // Value for player 0 of one playout of a deal, sampling the actions from the policies
       static double sampled_policy(const GAME & game, State s, const Policy & p0, const Policy & p1, std::mt19937_64 & rng) {
-        double st[8];
+        detail::ActionBuffer<double> st_buffer(game.max_actions());
+        double * st = st_buffer.data();
         while(not game.is_terminal(s)) {
           const int p = game.current_player(s), na = game.num_actions(s);
           (p == 0 ? p0 : p1)(game.infoset(s), na, st);
@@ -360,7 +482,8 @@ namespace MCCFR {
       static double expected_policy(const GAME & game, const State & s, const Policy & p0, const Policy & p1) {
         if(game.is_terminal(s)) return game.utility(s, 0);
         const int p = game.current_player(s), na = game.num_actions(s);
-        double st[8];
+        detail::ActionBuffer<double> st_buffer(game.max_actions());
+        double * st = st_buffer.data();
         (p == 0 ? p0 : p1)(game.infoset(s), na, st);
         double v = 0;
         for(int a = 0; a < na; a++) {

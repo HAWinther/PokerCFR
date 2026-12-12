@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-12",
+  "status": "experimental shared-memory pilot; no cluster job submitted",
+  "row_count": 6009159,
+  "resident_row_bytes": 5191913376,
+  "max_threads": 128,
+  "original_checkpoint_modified": false,
+  "checks": {
+    "release_existing_and_initial_resident": {
+      "suites": 8,
+      "passed": 8,
+      "seconds": 91.08
+    },
+    "additional_resident_cli": {
+      "passed": true,
+      "seconds": 2.86
+    },
+    "resident_asan_ubsan": {
+      "passed": true,
+      "seconds": 2.37
+    },
+    "resident_tsan": {
+      "passed": true,
+      "seconds": 4.66
+    },
+    "pilot_script_restricted_window": {
+      "passed": true,
+      "workers": [
+        1,
+        4
+      ],
+      "additional_iterations_each": 100,
+      "response_csv": true
+    },
+    "diff_check": true,
+    "shell_syntax": true
+  },
+  "reference_tests": [
+    "disk import and split serial continuation: every row byte, metadata and MT state",
+    "single-worker counter-sampled parallel restart",
+    "eight-thread one-row collision, snapshot normalisation, exact asymmetric zero-sum response gate",
+    "real-card validation window",
+    "CLI source SHA256 unchanged after import and native training",
+    "native corruption and mode guards"
+  ],
+  "limits": [
+    "full resident allocation and RSS not yet measured",
+    "Linux compiler and 128-core scaling not yet measured",
+    "asynchronous update schedule is not serial-equivalent and has no convergence certification",
+    "multiworker restart preserves state and sample indices, not scheduling-dependent future bytes",
+    "local GCC 15 check blocked by macOS SDK/header configuration; Clang 16 Release Werror succeeded",
+    "node topology and scheduler still unconfirmed"
+  ],
+  "source_sha256": {
+    "CMakeLists.txt": "46aa68e314fb1baa94c9d9f3ae69e93f0c26431e83fb25849ea980f3fc5e410a",
+    "taiwanese/TaiwaneseDiskSolver.h": "bff2c3e794edcb4e505e1eeaacb2067bba51cc07a54bc9c3d63e9253409005ed",
+    "taiwanese/TaiwaneseResidentSolver.h": "7e0b4c9660b070eea1ca4098bb93b0777cbdd3a1e6497bfe7309c041744567ff",
+    "tools/cfr_taiwanese_resident.cpp": "83545020454215e5589e1766bd15b858f3aaa6c16dd126a2867f91f29f0c801a",
+    "tests/test_taiwanese_resident.cpp": "a8e3aec9c3dea129a26b172103ce63cf1da077079084e573bf4d7275f952d05d",
+    "tests/test_taiwanese_resident_cli.py": "f090ab05cd967fed81d3405647302142007a8180001e75eeb1db7e65beb724d9",
+    "taiwanese/cluster/pilot.sh": "1cb8dceab1781083520fa9eb80d5db9c959298bf762772239d240e77c1ddaf41",
+    "taiwanese/cluster/pilot.slurm": "9685c64dfae2450db1a215cb801762bed88b379b9e18ddd81a86cdfde7eb6e1e"
+  }
+}

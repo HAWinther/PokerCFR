@@ -1,0 +1,152 @@
+{
+  "date": "2026-12-12",
+  "host": {
+    "os": "macOS",
+    "architecture": "x86_64",
+    "cpu": "Intel Core i7-8850H @ 2.60GHz",
+    "installed_ram_bytes": 17179869184
+  },
+  "build": {
+    "compiler": "Apple Clang 16 (/usr/bin/clang++)",
+    "flags": "-O3 -DNDEBUG -std=gnu++20 -Wall -Wextra -Werror",
+    "threads": 1
+  },
+  "method": {
+    "buckets": 256,
+    "training_seed": 42,
+    "physical_deals_per_iteration": 2,
+    "timing_repeats": 3,
+    "timer": "CLI training timer, including checkpoint write and lazy index/evaluator initialisation on the first deal; starts after game/solver construction",
+    "response": "100 physical hero hands, 100 conditional action-selection deals, 200 independent holdout deals per hand; fixed evaluator seed 123",
+    "resume": "100k seed-42 policies resume their 10k checkpoint for 90k iterations; no claim of identical RNG stream to unsplit training",
+    "note": "Full-mixture timing output used the old sampled-on-demand label; the final CLI calls this matrix-on-demand. This was only a label change."
+  },
+  "runs": [
+    {
+      "mode": "sampled",
+      "iterations": 10000,
+      "repeat": 0,
+      "wall_seconds": 2.3789005409926176,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update external-sampling scoring sampled-on-demand seconds 2.37136\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 23.9999 median 39 p95 49 max 59\n"
+    },
+    {
+      "mode": "sampled",
+      "iterations": 10000,
+      "repeat": 1,
+      "wall_seconds": 2.324021962005645,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update external-sampling scoring sampled-on-demand seconds 2.31528\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 23.9999 median 39 p95 49 max 59\n"
+    },
+    {
+      "mode": "sampled",
+      "iterations": 10000,
+      "repeat": 2,
+      "wall_seconds": 2.3567408989183605,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update external-sampling scoring sampled-on-demand seconds 2.34978\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 23.9999 median 39 p95 49 max 59\n"
+    },
+    {
+      "mode": "dense",
+      "iterations": 10000,
+      "repeat": 0,
+      "wall_seconds": 2.9847373543307185,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update external-sampling scoring dense-cache seconds 2.97871\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 23.9999 median 39 p95 49 max 59\n"
+    },
+    {
+      "mode": "dense",
+      "iterations": 10000,
+      "repeat": 1,
+      "wall_seconds": 3.120555188972503,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update external-sampling scoring dense-cache seconds 3.11409\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 23.9999 median 39 p95 49 max 59\n"
+    },
+    {
+      "mode": "dense",
+      "iterations": 10000,
+      "repeat": 2,
+      "wall_seconds": 2.981844762340188,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update external-sampling scoring dense-cache seconds 2.97515\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 23.9999 median 39 p95 49 max 59\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 10000,
+      "repeat": 0,
+      "wall_seconds": 1.9541298151016235,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update full-mixture scoring sampled-on-demand seconds 1.94731\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 17 median 39 p95 50 max 57\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 10000,
+      "repeat": 1,
+      "wall_seconds": 2.152283215895295,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update full-mixture scoring sampled-on-demand seconds 2.14465\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 17 median 39 p95 50 max 57\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 10000,
+      "repeat": 2,
+      "wall_seconds": 2.29286176757887,
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update full-mixture scoring sampled-on-demand seconds 2.28465\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 17 median 39 p95 50 max 57\n"
+    },
+    {
+      "mode": "sampled",
+      "iterations": 10000,
+      "kind": "response",
+      "output": "Learned response vs frozen seat-averaged policy; NOT an exploitability certificate\nhands 100 selection_deals 100 holdout_deals 200 gain 2.179481424 SE 0.07915734186 approximate_95_margin 0.15514839\nPositive response gain lower-bounds exploitability; a small gain does not upper-bound it.\n"
+    },
+    {
+      "mode": "sampled",
+      "iterations": 100000,
+      "kind": "resume",
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 100000 buckets 256 seed 42 threads 1 update external-sampling scoring sampled-on-demand seconds 20.8091\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 324 median 390.998 p95 425 max 456\n"
+    },
+    {
+      "mode": "sampled",
+      "iterations": 100000,
+      "kind": "response",
+      "output": "Learned response vs frozen seat-averaged policy; NOT an exploitability certificate\nhands 100 selection_deals 100 holdout_deals 200 gain 2.033350243 SE 0.08241351835 approximate_95_margin 0.161530496\nPositive response gain lower-bounds exploitability; a small gain does not upper-bound it.\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 10000,
+      "kind": "response",
+      "output": "Learned response vs frozen seat-averaged policy; NOT an exploitability certificate\nhands 100 selection_deals 100 holdout_deals 200 gain 2.128648234 SE 0.07652642542 approximate_95_margin 0.1499917938\nPositive response gain lower-bounds exploitability; a small gain does not upper-bound it.\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 100000,
+      "kind": "resume",
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 100000 buckets 256 seed 42 threads 1 update full-mixture scoring sampled-on-demand seconds 15.473\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 334 median 391 p95 422 max 454\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 100000,
+      "kind": "response",
+      "output": "Learned response vs frozen seat-averaged policy; NOT an exploitability certificate\nhands 100 selection_deals 100 holdout_deals 200 gain 1.9851185 SE 0.08882221578 approximate_95_margin 0.1740915429\nPositive response gain lower-bounds exploitability; a small gain does not upper-bound it.\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 100000,
+      "seed": 43,
+      "kind": "training",
+      "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 100000 buckets 256 seed 43 threads 1 update full-mixture scoring sampled-on-demand seconds 19.4491\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 327 median 391 p95 424 max 455\n"
+    },
+    {
+      "mode": "mixture",
+      "iterations": 100000,
+      "seed": 43,
+      "kind": "response",
+      "output": "Learned response vs frozen seat-averaged policy; NOT an exploitability certificate\nhands 100 selection_deals 100 holdout_deals 200 gain 1.961385612 SE 0.08676764222 approximate_95_margin 0.1700645788\nPositive response gain lower-bounds exploitability; a small gain does not upper-bound it.\n"
+    }
+  ],
+  "memory_run": {
+    "command": "cfr_taiwanese train 10000 rss-10k.mccfr 256 --full-mixture",
+    "max_rss_bytes_macos": 6656000,
+    "output": "Bounded canonical-index modulo abstraction; NOT full-game GTO\niterations 10000 buckets 256 seed 42 threads 1 update full-mixture scoring matrix-on-demand seconds 1.94108\nstrategy_table_bytes 430080 averaged_infosets 512/512 averaging_deals_min 17 median 39 p95 50 max 57\n"
+  },
+  "validation": {
+    "legacy_suite_seconds": 76.59,
+    "release_taiwanese_suites": "all three passed",
+    "asan_ubsan": "both Taiwanese C++ suites passed",
+    "tiny_game_full_mixture_value": -2.999983635,
+    "tiny_game_full_mixture_exact_exploitability": 2.823552617e-05,
+    "independent_lp_value": -3
+  }
+}

@@ -39,6 +39,16 @@ a best response that sees the cards in finer detail wins at least **0.013 small 
 Solving sixth and seventh street on the fly cuts the exploitability in sampled sixth-street spots from about
 0.43 to 0.015 small bets. Logs and measurements are in `results/`; details in [CFR.md](CFR.md).
 
+## Taiwanese poker (experimental)
+
+The [Taiwanese project](taiwanese/README.md) has a natural-card evaluator, all 105 set actions,
+a dense suit-canonical index, baseline/EV exports, bounded training/query experiments, and guarded
+seat-shared exact-hand tables with streaming checkpoints, using the existing
+MCCFR engine. An optional SQLite backend runs the full hand model with a bounded heap/cache instead
+of allocating the entire table in RAM. It includes independent reference tests and a benchmark CLI. Its restricted reference
+game is checked against an independent matrix LP. This is **not yet a standard-deck equilibrium or trainer**.
+The [plan](taiwanese/PLAN.md) records the indexing, validation and compute gates before a full solve.
+
 ## Building
 
 PokerLibrary has to be next to this folder (or pass `-DPOKERLIBRARY_DIR=...`, or `-DPOKERLIBRARY_GIT=<url>` to

@@ -1,0 +1,232 @@
+{
+  "date": "2026-12-12",
+  "host": {
+    "os": "macOS",
+    "cpu": "Intel Core i7-8850H @ 2.60GHz",
+    "architecture": "x86_64",
+    "ram_bytes": 17179869184,
+    "preflight_free_pages_4096_bytes": 425521,
+    "preflight_swap_used_mib": 9184.25
+  },
+  "build": {
+    "compiler": "Apple Clang 16",
+    "flags": "-O3 -DNDEBUG -std=gnu++20 -Wall -Wextra -Werror"
+  },
+  "method": {
+    "first_id": 2000000,
+    "iterations": 10000,
+    "seed": 42,
+    "threads": 1,
+    "rss": "fresh process per stage; macOS getrusage(RUSAGE_CHILDREN).ru_maxrss in bytes",
+    "timers": "training includes lazy index/evaluator initialisation; checkpoint timer includes checksum, close and rename, not fsync; wrapper wall covers allocation/load/work/save/report",
+    "checkpoint_cleanup": "temporary pilot files removed after successful load/resume checks",
+    "policy_scope": "exact ID window, fixed uniform play outside; no full-table allocation or strength claim"
+  },
+  "validation": {
+    "release_taiwanese_suites": 4,
+    "legacy_cfr_razz_seconds": 91.57,
+    "asan_ubsan_taiwanese_suites": 3,
+    "shared_finite_exact_response_gap": 0.00279574
+  },
+  "runs": [
+    {
+      "rows": 4096,
+      "budget_mib": 8,
+      "checkpoint_bytes": 3440806,
+      "train": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "train-shared",
+          "10000",
+          "/private/tmp/taiwanese-shared/pilot-4096.mccfr",
+          "--rows",
+          "4096",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "8"
+        ],
+        "returncode": 0,
+        "wall_seconds": 1.1486445488408208,
+        "max_rss_bytes_macos": 9814016,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 4096 strategy_table_bytes 3440640 allocation_seconds 0.002245397\niterations 10000 seed 42 threads 1 training_seconds 1.112879408 checkpoint_seconds 0.023101957 averaged_hand_updates 17.00000065 visited_rows 17/4096 visits_0 4079 visits_1 17 visits_2_9 0 visits_10_99 0 visits_100_plus 0\nsuit_orbit 12 allocated_rows 10 visited_rows 0\nsuit_orbit 24 allocated_rows 4086 visited_rows 17\n",
+        "stderr": ""
+      },
+      "load_query": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "query-shared",
+          "/private/tmp/taiwanese-shared/pilot-4096.mccfr",
+          "As Ah 2s 2h 3s 3h Kd",
+          "2",
+          "--rows",
+          "4096",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "8"
+        ],
+        "returncode": 0,
+        "wall_seconds": 0.28083438193425536,
+        "max_rss_bytes_macos": 9891840,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 4096 strategy_table_bytes 3440640 allocation_seconds 0.002769531\ncanonical_id 753190 tracked 0\n99 | Kd / 2s 2h / As Ah 3s 3h | probability 0.009523809524 EV 3.133333333 SE 2.866666667\n90 | Kd / As Ah / 2s 2h 3s 3h | probability 0.009523809524 EV 3.038095238 SE 1.514285714\n104 | Kd / 3s 3h / As Ah 2s 2h | probability 0.009523809524 EV 2.466666667 SE 3.533333333\n69 | 3s / 2s 2h / As Ah 3h Kd | probability 0.009523809524 EV 1.99047619 SE 3.152380952\n84 | 3h / 2s 2h / As Ah 3s Kd | probability 0.009523809524 EV 1.99047619 SE 3.152380952\n42 | 2s / 3s 3h / As Ah 2h Kd | probability 0.009523809524 EV 1.571428571 SE 3.857142857\n57 | 2h / 3s 3h / As Ah 2s Kd | probability 0.009523809524 EV 1.571428571 SE 3.857142857\n100 | Kd / 2s 3s / As Ah 2h 3h | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n101 | Kd / 2s 3h / As Ah 2h 3s | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n102 | Kd / 2h 3s / As Ah 2s 3h | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n",
+        "stderr": ""
+      },
+      "resume": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "train-shared",
+          "1",
+          "/private/tmp/taiwanese-shared/pilot-4096.mccfr",
+          "--rows",
+          "4096",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "8",
+          "--resume"
+        ],
+        "returncode": 0,
+        "wall_seconds": 0.3213148107752204,
+        "max_rss_bytes_macos": 9789440,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 4096 strategy_table_bytes 3440640 allocation_seconds 0.00438141\niterations 10001 seed 42 threads 1 training_seconds 0.252863689 checkpoint_seconds 0.024543874 averaged_hand_updates 17.00000065 visited_rows 17/4096 visits_0 4079 visits_1 17 visits_2_9 0 visits_10_99 0 visits_100_plus 0\nsuit_orbit 12 allocated_rows 10 visited_rows 0\nsuit_orbit 24 allocated_rows 4086 visited_rows 17\n",
+        "stderr": ""
+      }
+    },
+    {
+      "rows": 65536,
+      "budget_mib": 64,
+      "checkpoint_bytes": 55050407,
+      "train": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "train-shared",
+          "10000",
+          "/private/tmp/taiwanese-shared/pilot-65536.mccfr",
+          "--rows",
+          "65536",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "64"
+        ],
+        "returncode": 0,
+        "wall_seconds": 1.476817817427218,
+        "max_rss_bytes_macos": 61444096,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 65536 strategy_table_bytes 55050240 allocation_seconds 0.042753842\niterations 10000 seed 42 threads 1 training_seconds 0.973331611 checkpoint_seconds 0.402833795 averaged_hand_updates 220.0000083 visited_rows 219/65536 visits_0 65317 visits_1 218 visits_2_9 1 visits_10_99 0 visits_100_plus 0\nsuit_orbit 12 allocated_rows 656 visited_rows 1\nsuit_orbit 24 allocated_rows 64880 visited_rows 218\n",
+        "stderr": ""
+      },
+      "load_query": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "query-shared",
+          "/private/tmp/taiwanese-shared/pilot-65536.mccfr",
+          "As Ah 2s 2h 3s 3h Kd",
+          "2",
+          "--rows",
+          "65536",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "64"
+        ],
+        "returncode": 0,
+        "wall_seconds": 0.5874951859004796,
+        "max_rss_bytes_macos": 61472768,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 65536 strategy_table_bytes 55050240 allocation_seconds 0.044970256\ncanonical_id 753190 tracked 0\n99 | Kd / 2s 2h / As Ah 3s 3h | probability 0.009523809524 EV 3.133333333 SE 2.866666667\n90 | Kd / As Ah / 2s 2h 3s 3h | probability 0.009523809524 EV 3.038095238 SE 1.514285714\n104 | Kd / 3s 3h / As Ah 2s 2h | probability 0.009523809524 EV 2.466666667 SE 3.533333333\n69 | 3s / 2s 2h / As Ah 3h Kd | probability 0.009523809524 EV 1.99047619 SE 3.152380952\n84 | 3h / 2s 2h / As Ah 3s Kd | probability 0.009523809524 EV 1.99047619 SE 3.152380952\n42 | 2s / 3s 3h / As Ah 2h Kd | probability 0.009523809524 EV 1.571428571 SE 3.857142857\n57 | 2h / 3s 3h / As Ah 2s Kd | probability 0.009523809524 EV 1.571428571 SE 3.857142857\n100 | Kd / 2s 3s / As Ah 2h 3h | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n101 | Kd / 2s 3h / As Ah 2h 3s | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n102 | Kd / 2h 3s / As Ah 2s 3h | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n",
+        "stderr": ""
+      },
+      "resume": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "train-shared",
+          "1",
+          "/private/tmp/taiwanese-shared/pilot-65536.mccfr",
+          "--rows",
+          "65536",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "64",
+          "--resume"
+        ],
+        "returncode": 0,
+        "wall_seconds": 0.9911613571457565,
+        "max_rss_bytes_macos": 61415424,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 65536 strategy_table_bytes 55050240 allocation_seconds 0.04298763\niterations 10001 seed 42 threads 1 training_seconds 0.227603184 checkpoint_seconds 0.364996894 averaged_hand_updates 220.0000083 visited_rows 219/65536 visits_0 65317 visits_1 218 visits_2_9 1 visits_10_99 0 visits_100_plus 0\nsuit_orbit 12 allocated_rows 656 visited_rows 1\nsuit_orbit 24 allocated_rows 64880 visited_rows 218\n",
+        "stderr": ""
+      }
+    },
+    {
+      "rows": 524288,
+      "budget_mib": 512,
+      "checkpoint_bytes": 440402088,
+      "train": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "train-shared",
+          "10000",
+          "/private/tmp/taiwanese-shared/pilot-524288.mccfr",
+          "--rows",
+          "524288",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "512"
+        ],
+        "returncode": 0,
+        "wall_seconds": 3.8957287850789726,
+        "max_rss_bytes_macos": 446713856,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 524288 strategy_table_bytes 440401920 allocation_seconds 0.315511756\niterations 10000 seed 42 threads 1 training_seconds 1.085062255 checkpoint_seconds 2.199291784 averaged_hand_updates 1812.000069 visited_rows 1808/524288 visits_0 522480 visits_1 1804 visits_2_9 4 visits_10_99 0 visits_100_plus 0\nsuit_orbit 12 allocated_rows 13713 visited_rows 23\nsuit_orbit 24 allocated_rows 510575 visited_rows 1785\n",
+        "stderr": ""
+      },
+      "load_query": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "query-shared",
+          "/private/tmp/taiwanese-shared/pilot-524288.mccfr",
+          "As Ah 2s 2h 3s 3h Kd",
+          "2",
+          "--rows",
+          "524288",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "512"
+        ],
+        "returncode": 0,
+        "wall_seconds": 2.6423301990143955,
+        "max_rss_bytes_macos": 446767104,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 524288 strategy_table_bytes 440401920 allocation_seconds 0.340701855\ncanonical_id 753190 tracked 0\n99 | Kd / 2s 2h / As Ah 3s 3h | probability 0.009523809524 EV 3.133333333 SE 2.866666667\n90 | Kd / As Ah / 2s 2h 3s 3h | probability 0.009523809524 EV 3.038095238 SE 1.514285714\n104 | Kd / 3s 3h / As Ah 2s 2h | probability 0.009523809524 EV 2.466666667 SE 3.533333333\n69 | 3s / 2s 2h / As Ah 3h Kd | probability 0.009523809524 EV 1.99047619 SE 3.152380952\n84 | 3h / 2s 2h / As Ah 3s Kd | probability 0.009523809524 EV 1.99047619 SE 3.152380952\n42 | 2s / 3s 3h / As Ah 2h Kd | probability 0.009523809524 EV 1.571428571 SE 3.857142857\n57 | 2h / 3s 3h / As Ah 2s Kd | probability 0.009523809524 EV 1.571428571 SE 3.857142857\n100 | Kd / 2s 3s / As Ah 2h 3h | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n101 | Kd / 2s 3h / As Ah 2h 3s | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n102 | Kd / 2h 3s / As Ah 2s 3h | probability 0.009523809524 EV 1.419047619 SE 3.438095238\n",
+        "stderr": ""
+      },
+      "resume": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese",
+          "train-shared",
+          "1",
+          "/private/tmp/taiwanese-shared/pilot-524288.mccfr",
+          "--rows",
+          "524288",
+          "--first-id",
+          "2000000",
+          "--memory-mib",
+          "512",
+          "--resume"
+        ],
+        "returncode": 0,
+        "wall_seconds": 5.7552613746374846,
+        "max_rss_bytes_macos": 446787584,
+        "stdout": "Shared exact-hand policy; validation window; uniform outside; NOT a solved equilibrium\nfirst_id 2000000 rows 524288 strategy_table_bytes 440401920 allocation_seconds 0.328062431\niterations 10001 seed 42 threads 1 training_seconds 0.265495387 checkpoint_seconds 2.535284313 averaged_hand_updates 1813.000069 visited_rows 1809/524288 visits_0 522479 visits_1 1805 visits_2_9 4 visits_10_99 0 visits_100_plus 0\nsuit_orbit 12 allocated_rows 13713 visited_rows 23\nsuit_orbit 24 allocated_rows 510575 visited_rows 1786\n",
+        "stderr": ""
+      }
+    }
+  ],
+  "source_sha256": {
+    "cfr/MCCFR.h": "284e52d07aab8c09013cd7524d9093f579269dccbd91f41e2217bfa0d5fbde80",
+    "taiwanese/TaiwaneseSharedGame.h": "21553e85a9fe7041de423498c23086525354246cd909b2e2508e12f87167357f",
+    "taiwanese/TaiwaneseCanonicalGame.h": "8b27b58efee7238c3541b952b950f43ed503584a3a66c1378b8ad5cd04962aa0",
+    "tests/test_taiwanese_shared.cpp": "7be2e6b0640e24af79e9212b111c266246a4929a2cf2593f3938abfc6e50dd29",
+    "tools/taiwanese_shared_cli.h": "b342d8f270017167c641dfa143888d8676ee85c8311e5817b077a3c7119fa19b"
+  }
+}

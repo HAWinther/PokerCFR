@@ -1,4 +1,4 @@
-# Razz Explorer (web/)
+# Razz tools (web/)
 
 Browser tools for **heads-up limit razz** (seven-card stud, ace-to-five low), built on a strategy computed with
 counterfactual regret minimisation (CFR). Open `index.html`, or any of the pages directly: each page is a single
@@ -43,13 +43,17 @@ is fine, below 5% is a mistake. Mixed strategies are normal: several actions can
 
 ```
 index.html              landing page
-trainer.html            the built pages (generated: python3 web/src/build.py)
+trainer.html            built pages (all four generated: python3 web/src/build.py)
 explorer.html
 third_street.html
 src/
   razz_engine.js        the game, the information sets (exactly as the C++ solver numbers them), A-5 low
                         evaluation, range likelihoods, and the fifth-, sixth- and seventh-street subgame solvers
-  *.template.html       the pages before the data is embedded
+  *.template.html       all four pages before shared styling/data are embedded
+  site.css              shared Poker Tools colours, typography and responsive layout
+  site-header.html      common desktop/mobile navigation and banner
+  site-footer.html      common footer
+  assets/banner_poker.jpg  shared Poker Tools banner, inlined into every page
   build.py              embeds the engine and the data into the templates
 data/
   strategy/             the blueprint as exported by cfr_razz_full (gzipped)
@@ -71,3 +75,14 @@ python3 web/src/build.py
 
 The JavaScript engine reproduces the C++ information sets exactly; it was checked against tens of thousands of
 positions from the C++ code, and the subgame solvers against their C++ versions.
+
+## Shared website style
+
+All four pages use the Poker Tools dark navigation, banner, light surfaces, Inter typography and teal
+accents. Edit `src/site.css`, `src/site-header.html` and `src/site-footer.html`, then rebuild; avoid editing
+the generated HTML directly. Application-specific layout remains in the tool templates. The shared
+CSS, navigation and banner image are inlined, so individual HTML files remain portable. Web fonts are
+optional; system fallbacks work offline. There is no PHP or JavaScript framework dependency.
+
+The styling rebuild preserves the application scripts and embedded strategy data. Navigation includes
+links between the overview, trainer, hand explorer and third-street charts, with a compact Tools menu on phones.

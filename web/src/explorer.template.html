@@ -1,7 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <title>Razz Hand Explorer</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--SITE_FONTS-->
 <style>
 /* Layout: the table (both boards, pot) on top; below it the hand's steps and the next action on the left, the range grid on the right; one column on phones */
 :root {
@@ -117,6 +120,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dline .pct { text-align: right; font: 12px var(--font-mono); }
 .loading { padding: 40px; text-align: center; color: var(--muted); }
 </style>
+<style>/*SITE_CSS*/</style>
+</head>
+<body>
+<!--SITE_HEADER-->
 
 <div class="wrap">
   <header>
@@ -306,9 +313,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   function renderSeat(r, pl) {
     const s = r.s, el = $("seat" + pl), cards = [];
-    cards.push(`<div class="card down">??</div><div class="card down">??</div>`);
+    cards.push(`<div class="card down" aria-label="Unknown card">X</div><div class="card down" aria-label="Unknown card">X</div>`);
     if (s) for (const u of s.ups[pl]) cards.push(`<div class="card">${R[u]}</div>`);
-    if (s && s.street >= 7) cards.push(`<div class="card down">??</div>`);
+    if (s && s.street >= 7) cards.push(`<div class="card down" aria-label="Unknown card">X</div>`);
     const acting = s && !s.needDeal && !E.isOver(s) && E.actor(s) === pl;
     const tags = s ? [
       s.bringIn === pl ? `<span class="tag">brought in</span>` : "",
@@ -454,7 +461,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       const acts = E.actions(s);
       lines = ordered(acts).map(({ c, k }) => `<div class="dline"><span>${ACT[c][0]}</span><span class="track"><span style="width:${100 * st.p[k]}%;background:${col(ACT[c][1])}"></span></span><span class="pct">${(100 * st.p[k]).toFixed(1)}%</span></div>`).join("");
     }
-    $("detail").innerHTML = `<div class="hand"><div class="card">${R[a]}</div><div class="card">${R[b]}</div>${ups}${s.street >= 7 ? `<div class="card down">??</div>` : ""}</div>
+    $("detail").innerHTML = `<div class="hand"><div class="card">${R[a]}</div><div class="card">${R[b]}</div>${ups}${s.street >= 7 ? `<div class="card down" aria-label="Unknown card">X</div>` : ""}</div>
       <div class="dl">${lines}<span class="note">${share.toFixed(1)}% of ${NAME[pl]}'s range${st && !st.visited ? "; never reached in training" : ""}</span></div>`;
   }
 
@@ -501,3 +508,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   })();
 })();
 </script>
+
+<!--SITE_FOOTER-->
+</body>
+</html>

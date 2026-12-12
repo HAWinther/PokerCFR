@@ -1,0 +1,236 @@
+{
+  "date": "2026-12-12",
+  "host": {
+    "cpu": "Intel Core i7-8850H @ 2.60GHz",
+    "os": "macOS",
+    "architecture": "x86_64",
+    "ram_bytes": 17179869184
+  },
+  "build": {
+    "compiler": "Apple Clang 16",
+    "flags": "-O3 -DNDEBUG -std=gnu++20 -Wall -Wextra -Werror",
+    "sqlite_version": "3.54.1 (MacPorts library)",
+    "threads": 1
+  },
+  "model": {
+    "canonical_hands": 6009159,
+    "actions": 105,
+    "natural_cards": true,
+    "shared_seats": true,
+    "hand_abstraction": false,
+    "unvisited_rows": "implicit zero regrets/sums; uniform regret-matching initial policy",
+    "precision": "same float32 regret/average arrays as dense MCCFR; no additional quantisation"
+  },
+  "memory": {
+    "heap_limit": "SQLite hard allocated-heap limit, with database mmap disabled and cache target 75%",
+    "additional": "fixed evaluator/index/buffers and bounded WAL-index mappings; OS file cache is reclaimable and outside process-heap accounting",
+    "transaction_limit_iterations": 10000,
+    "transaction_limit_row_updates": 20000,
+    "rss_method": "macOS getrusage(RUSAGE_CHILDREN).ru_maxrss in bytes, fresh wrapper/child per measured command"
+  },
+  "method": {
+    "training_seed": 42,
+    "full_model": true,
+    "timer": "wrapper wall time includes startup, lazy evaluator/index initialisation, training, SQLite checkpoints and exit; no repeat/quiet-machine precision claim",
+    "rng": "persisted mt19937_64 state; checkpoint/cache changes preserve the unsplit one-thread trajectory",
+    "comparison_checksums_match": true,
+    "response": "100 physically sampled hero hands, 100 conditional selection deals and 200 independent holdout deals per hand; seed 123"
+  },
+  "validation": {
+    "full_release_ctest_suites_passed": 7,
+    "full_release_ctest_seconds": 85.29,
+    "legacy_cfr_razz_seconds": 75.28,
+    "final_disk_cpp_and_cli_tests": "passed after WAL and heap guards",
+    "asan_ubsan_taiwanese_cpp_suites_passed": 4,
+    "cache_spilling_and_exact_resume": "dense regret/average float bytes, split 8-to-16-MiB run, 105 actions and same-row collisions",
+    "transaction_recovery": "partial-iteration exception and real killed-writer recovery preserve committed state and sampler trajectory",
+    "checksum_validation": "metadata, per-row and aggregate; detects altered blobs and missing rows; not authentication"
+  },
+  "measurements": {
+    "comparison": [
+      {
+        "memory_mib": 8,
+        "iterations": 50000,
+        "train": {
+          "command": [
+            "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+            "train",
+            "50000",
+            "/private/tmp/taiwanese-disk/full-50k-8.sqlite3",
+            "--memory-mib",
+            "8",
+            "--checkpoint-every",
+            "10000"
+          ],
+          "returncode": 0,
+          "wall_seconds": 14.943732745945454,
+          "max_rss_bytes_macos": 14557184,
+          "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\niterations 10000 eligible_hands 6009159 stored_hands 19964 hand_updates 20000 averaging_updates 20000 table_digest 8970691089663730385\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 6953296 sqlite_heap_used_bytes 6927184 sqlite_cache_bytes 6467776\nelapsed_seconds 2.626677319\niterations 20000 eligible_hands 6009159 stored_hands 39873 hand_updates 40000 averaging_updates 40000 table_digest 16111332944824740980\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 6958960 sqlite_heap_used_bytes 6927216 sqlite_cache_bytes 6467776\nelapsed_seconds 5.341374126\niterations 30000 eligible_hands 6009159 stored_hands 59713 hand_updates 60000 averaging_updates 60000 table_digest 12815129522086319655\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 6980496 sqlite_heap_used_bytes 6927248 sqlite_cache_bytes 6467776\nelapsed_seconds 8.273963612\niterations 40000 eligible_hands 6009159 stored_hands 79460 hand_updates 80000 averaging_updates 80000 table_digest 2187973083555008215\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 6980496 sqlite_heap_used_bytes 6927248 sqlite_cache_bytes 6467776\nelapsed_seconds 11.60720953\niterations 50000 eligible_hands 6009159 stored_hands 99157 hand_updates 100000 averaging_updates 100000 table_digest 11756098204914296707\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 6996912 sqlite_heap_used_bytes 6927280 sqlite_cache_bytes 6467776\nelapsed_seconds 14.93307391\n",
+          "stderr": ""
+        },
+        "verify": {
+          "command": [
+            "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+            "verify",
+            "/private/tmp/taiwanese-disk/full-50k-8.sqlite3",
+            "--memory-mib",
+            "8"
+          ],
+          "returncode": 0,
+          "wall_seconds": 0.4064706019125879,
+          "max_rss_bytes_macos": 8429568,
+          "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\nComplete stored-row and metadata verification passed.\niterations 50000 eligible_hands 6009159 stored_hands 99157 hand_updates 100000 averaging_updates 100000 table_digest 11756098204914296707\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 7036784 sqlite_heap_used_bytes 7019376 sqlite_cache_bytes 6477040\n",
+          "stderr": ""
+        },
+        "database_bytes": 117714944
+      },
+      {
+        "memory_mib": 64,
+        "iterations": 50000,
+        "train": {
+          "command": [
+            "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+            "train",
+            "50000",
+            "/private/tmp/taiwanese-disk/full-50k-64.sqlite3",
+            "--memory-mib",
+            "64",
+            "--checkpoint-every",
+            "10000"
+          ],
+          "returncode": 0,
+          "wall_seconds": 13.880206868983805,
+          "max_rss_bytes_macos": 63295488,
+          "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\niterations 10000 eligible_hands 6009159 stored_hands 19964 hand_updates 20000 averaging_updates 20000 table_digest 8970691089663730385\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 26879312 sqlite_heap_used_bytes 26859344 sqlite_cache_bytes 25242304\nelapsed_seconds 2.267029707\niterations 20000 eligible_hands 6009159 stored_hands 39873 hand_updates 40000 averaging_updates 40000 table_digest 16111332944824740980\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 53448560 sqlite_heap_used_bytes 53416816 sqlite_cache_bytes 50266304\nelapsed_seconds 4.53971472\niterations 30000 eligible_hands 6009159 stored_hands 59713 hand_updates 60000 averaging_updates 60000 table_digest 12815129522086319655\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55050640 sqlite_heap_used_bytes 54997392 sqlite_cache_bytes 51759040\nelapsed_seconds 7.294165315\niterations 40000 eligible_hands 6009159 stored_hands 79460 hand_updates 80000 averaging_updates 80000 table_digest 2187973083555008215\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55050640 sqlite_heap_used_bytes 54997392 sqlite_cache_bytes 51759040\nelapsed_seconds 10.40029304\niterations 50000 eligible_hands 6009159 stored_hands 99157 hand_updates 100000 averaging_updates 100000 table_digest 11756098204914296707\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55067056 sqlite_heap_used_bytes 54997424 sqlite_cache_bytes 51759040\nelapsed_seconds 13.84517854\n",
+          "stderr": ""
+        },
+        "verify": {
+          "command": [
+            "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+            "verify",
+            "/private/tmp/taiwanese-disk/full-50k-64.sqlite3",
+            "--memory-mib",
+            "8"
+          ],
+          "returncode": 0,
+          "wall_seconds": 0.4987784717231989,
+          "max_rss_bytes_macos": 8531968,
+          "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\nComplete stored-row and metadata verification passed.\niterations 50000 eligible_hands 6009159 stored_hands 99157 hand_updates 100000 averaging_updates 100000 table_digest 11756098204914296707\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 7036784 sqlite_heap_used_bytes 7019376 sqlite_cache_bytes 6477040\n",
+          "stderr": ""
+        },
+        "database_bytes": 117714944
+      }
+    ],
+    "persistent": {
+      "path": "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+      "train": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+          "train",
+          "200000",
+          "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+          "--memory-mib",
+          "64",
+          "--checkpoint-every",
+          "10000"
+        ],
+        "returncode": 0,
+        "wall_seconds": 90.10559636401013,
+        "max_rss_bytes_macos": 63721472,
+        "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\niterations 10000 eligible_hands 6009159 stored_hands 19964 hand_updates 20000 averaging_updates 20000 table_digest 8970691089663730385\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 26879392 sqlite_heap_used_bytes 26859424 sqlite_cache_bytes 25242368\nelapsed_seconds 2.313968176\niterations 20000 eligible_hands 6009159 stored_hands 39873 hand_updates 40000 averaging_updates 40000 table_digest 16111332944824740980\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 53448640 sqlite_heap_used_bytes 53416896 sqlite_cache_bytes 50266368\nelapsed_seconds 4.707313929\niterations 30000 eligible_hands 6009159 stored_hands 59713 hand_updates 60000 averaging_updates 60000 table_digest 12815129522086319655\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55050720 sqlite_heap_used_bytes 54997472 sqlite_cache_bytes 51759104\nelapsed_seconds 7.63269988\niterations 40000 eligible_hands 6009159 stored_hands 79460 hand_updates 80000 averaging_updates 80000 table_digest 2187973083555008215\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55050720 sqlite_heap_used_bytes 54997472 sqlite_cache_bytes 51759104\nelapsed_seconds 10.73782771\niterations 50000 eligible_hands 6009159 stored_hands 99157 hand_updates 100000 averaging_updates 100000 table_digest 11756098204914296707\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55067136 sqlite_heap_used_bytes 54997504 sqlite_cache_bytes 51759104\nelapsed_seconds 14.28248909\niterations 60000 eligible_hands 6009159 stored_hands 118790 hand_updates 120000 averaging_updates 120000 table_digest 7905250972239502164\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55067136 sqlite_heap_used_bytes 54997504 sqlite_cache_bytes 51759104\nelapsed_seconds 18.08016647\niterations 70000 eligible_hands 6009159 stored_hands 138380 hand_updates 140000 averaging_updates 140000 table_digest 11807690368933325035\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55067136 sqlite_heap_used_bytes 54997504 sqlite_cache_bytes 51759104\nelapsed_seconds 22.15580904\niterations 80000 eligible_hands 6009159 stored_hands 157870 hand_updates 160000 averaging_updates 160000 table_digest 13994940345269830851\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55071232 sqlite_heap_used_bytes 54997504 sqlite_cache_bytes 51759104\nelapsed_seconds 26.37904633\niterations 90000 eligible_hands 6009159 stored_hands 177296 hand_updates 180000 averaging_updates 180000 table_digest 10912576116003133742\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 31.39791635\niterations 100000 eligible_hands 6009159 stored_hands 196623 hand_updates 200000 averaging_updates 200000 table_digest 7504633397471075796\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 36.08258734\niterations 110000 eligible_hands 6009159 stored_hands 215906 hand_updates 220000 averaging_updates 220000 table_digest 10315560245666726526\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 40.96670576\niterations 120000 eligible_hands 6009159 stored_hands 235174 hand_updates 240000 averaging_updates 240000 table_digest 3826864869594722292\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 46.42455968\niterations 130000 eligible_hands 6009159 stored_hands 254356 hand_updates 260000 averaging_updates 260000 table_digest 17590085192402761851\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 51.46199774\niterations 140000 eligible_hands 6009159 stored_hands 273460 hand_updates 280000 averaging_updates 280000 table_digest 17038966815746179009\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 56.32725389\niterations 150000 eligible_hands 6009159 stored_hands 292486 hand_updates 300000 averaging_updates 300000 table_digest 4447962463844559234\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 61.26213279\niterations 160000 eligible_hands 6009159 stored_hands 311455 hand_updates 320000 averaging_updates 320000 table_digest 11652355912836128752\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55144992 sqlite_heap_used_bytes 54997536 sqlite_cache_bytes 51759104\nelapsed_seconds 66.25353604\niterations 170000 eligible_hands 6009159 stored_hands 330358 hand_updates 340000 averaging_updates 340000 table_digest 16831352617265981537\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55145024 sqlite_heap_used_bytes 54997568 sqlite_cache_bytes 51759104\nelapsed_seconds 71.43449972\niterations 180000 eligible_hands 6009159 stored_hands 349178 hand_updates 360000 averaging_updates 360000 table_digest 376947369440274313\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55145024 sqlite_heap_used_bytes 54997568 sqlite_cache_bytes 51759104\nelapsed_seconds 77.50268002\niterations 190000 eligible_hands 6009159 stored_hands 367950 hand_updates 380000 averaging_updates 380000 table_digest 10900905676031767287\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55145024 sqlite_heap_used_bytes 54997568 sqlite_cache_bytes 51759104\nelapsed_seconds 83.73870153\niterations 200000 eligible_hands 6009159 stored_hands 386605 hand_updates 400000 averaging_updates 400000 table_digest 9101404079153539159\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55145024 sqlite_heap_used_bytes 54997568 sqlite_cache_bytes 51759104\nelapsed_seconds 90.06150982\n",
+        "stderr": ""
+      },
+      "resume": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+          "train",
+          "10000",
+          "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+          "--memory-mib",
+          "64",
+          "--checkpoint-every",
+          "10000",
+          "--resume"
+        ],
+        "returncode": 0,
+        "wall_seconds": 8.8359405240044,
+        "max_rss_bytes_macos": 62959616,
+        "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\niterations 210000 eligible_hands 6009159 stored_hands 405240 hand_updates 420000 averaging_updates 420000 table_digest 9869635558438602997\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 55240448 sqlite_heap_used_bytes 55095552 sqlite_cache_bytes 51768368\nelapsed_seconds 8.788806502\n",
+        "stderr": ""
+      },
+      "verify": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+          "verify",
+          "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+          "--memory-mib",
+          "8"
+        ],
+        "returncode": 0,
+        "wall_seconds": 1.981651993934065,
+        "max_rss_bytes_macos": 8556544,
+        "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\nComplete stored-row and metadata verification passed.\niterations 210000 eligible_hands 6009159 stored_hands 405240 hand_updates 420000 averaging_updates 420000 table_digest 9869635558438602997\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 7047616 sqlite_heap_used_bytes 7019456 sqlite_cache_bytes 6477104\n",
+        "stderr": ""
+      },
+      "verify_256": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+          "verify",
+          "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+          "--memory-mib",
+          "256"
+        ],
+        "returncode": 0,
+        "wall_seconds": 2.089485445059836,
+        "max_rss_bytes_macos": 222736384,
+        "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\nComplete stored-row and metadata verification passed.\niterations 210000 eligible_hands 6009159 stored_hands 405240 hand_updates 420000 averaging_updates 420000 table_digest 9869635558438602997\nsqlite_heap_limit_bytes 268435456 sqlite_heap_peak_bytes 219919808 sqlite_heap_used_bytes 219891648 sqlite_cache_bytes 207043376\n",
+        "stderr": ""
+      },
+      "query": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+          "query",
+          "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+          "As Ah 2s 2h 3s 3h Kd",
+          "100",
+          "--memory-mib",
+          "8",
+          "--csv",
+          "/private/tmp/taiwanese-disk/disk-query.csv"
+        ],
+        "returncode": 0,
+        "wall_seconds": 0.21386319724842906,
+        "max_rss_bytes_macos": 7819264,
+        "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\ncanonical_id 753190 hand_updates 0 averaging_updates 0 policy_source uniform-unvisited\nPer-set Monte Carlo EVs and standard errors; selected maxima are not certified optimal sets.\n99 | Kd / 2s 2h / As Ah 3s 3h | probability 0.009523809524 EV 3.080571429 SE 0.4485093317\n104 | Kd / 3s 3h / As Ah 2s 2h | probability 0.009523809524 EV 2.932571429 SE 0.420882068\n90 | Kd / As Ah / 2s 2h 3s 3h | probability 0.009523809524 EV 2.631428571 SE 0.3907737226\n4 | As / Ah Kd / 2s 2h 3s 3h | probability 0.009523809524 EV 0.886047619 SE 0.3709071478\n19 | Ah / As Kd / 2s 2h 3s 3h | probability 0.009523809524 EV 0.886047619 SE 0.3709071478\n41 | 2s / 2h Kd / As Ah 3s 3h | probability 0.009523809524 EV 0.7683809524 SE 0.3870016789\n56 | 2h / 2s Kd / As Ah 3s 3h | probability 0.009523809524 EV 0.7683809524 SE 0.3870016789\n74 | 3s / 3h Kd / As Ah 2s 2h | probability 0.009523809524 EV 0.686 SE 0.3515876164\n89 | 3h / 3s Kd / As Ah 2s 2h | probability 0.009523809524 EV 0.686 SE 0.3515876164\n44 | 2s / 3h Kd / As Ah 2h 3s | probability 0.009523809524 EV 0.6120952381 SE 0.3771430723\niterations 210000 eligible_hands 6009159 stored_hands 405240 hand_updates 420000 averaging_updates 420000 table_digest 9869635558438602997\nsqlite_heap_limit_bytes 8388608 sqlite_heap_peak_bytes 948976 sqlite_heap_used_bytes 948976 sqlite_cache_bytes 840704\n",
+        "stderr": ""
+      },
+      "response": {
+        "command": [
+          "/private/tmp/pokercfr-taiwanese-clang/cfr_taiwanese_disk",
+          "response",
+          "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+          "100",
+          "100",
+          "200",
+          "--memory-mib",
+          "64"
+        ],
+        "returncode": 0,
+        "wall_seconds": 2.962984561920166,
+        "max_rss_bytes_macos": 62001152,
+        "stdout": "Full-resolution disk-backed Taiwanese CFR; SQLite 3.54.1; NOT a solved equilibrium\nhands 100 selection_deals 100 holdout_deals 200 gain 2.280033047 SE 0.07551491042 approximate_95_margin 0.1480092244\nIndependent learned-response gain lower-bounds exploitability; it is not an upper-bound certificate.\niterations 210000 eligible_hands 6009159 stored_hands 405240 hand_updates 420000 averaging_updates 420000 table_digest 9869635558438602997\nsqlite_heap_limit_bytes 67108864 sqlite_heap_peak_bytes 54991600 sqlite_heap_used_bytes 54991600 sqlite_cache_bytes 51759104\n",
+        "stderr": ""
+      },
+      "database_bytes": 480907264
+    }
+  },
+  "source_sha256": {
+    "cfr/SimultaneousUpdate.h": "b6dd77dce21549cdfbe3410642fb4d22f96f9cdecec3847e55827ae43041e286",
+    "cfr/MCCFR.h": "0ee58410db4f7d54d3b2928eb5c006825acca291d00d8f1511a29a838011ae7d",
+    "taiwanese/TaiwaneseDiskSolver.h": "bad182e0e58fdf01c32f5c7657286531b9cf1e6d54294088b1265a3d2f0becd1",
+    "taiwanese/TaiwaneseSharedGame.h": "98af35e3875205050a3d16360aa31684e3562aa00f083a8986f894a8a2c94de0",
+    "tools/cfr_taiwanese_disk.cpp": "cbe5d52c9e55c4a20ff1a72308f4e56fc6adef51b04010b1ba116a3beaac3088",
+    "tests/test_taiwanese_disk.cpp": "077355a6d75b6773810b1f2a66b4321b32893e89b98f3bf43c88f708421277ed",
+    "tests/test_taiwanese_disk_cli.py": "4a10d34d4d62da23b2130b45291bd05a83200ee5589ea8d96402dadc88ffd322"
+  }
+}

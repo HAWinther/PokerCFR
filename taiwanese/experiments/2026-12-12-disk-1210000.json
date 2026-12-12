@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-12",
+  "checkpoint": "/Users/hansw/local/PokerCFR/strategies/taiwanese-natural-disk.sqlite3",
+  "database_bytes": 2348572672,
+  "training": "User completed an additional 1,000,000 iterations; elapsed wall time was not captured by this evaluation.",
+  "iterations": 1210000,
+  "eligible_hands": 6009159,
+  "stored_hands": 1978913,
+  "hand_updates": 2420000,
+  "table_digest": 10545921449144064989,
+  "complete_verification": "passed with 8 MiB SQLite heap limit",
+  "visits": {
+    "iterations": 1210000,
+    "eligible_hands": 6009159,
+    "stored_hands": 1978913,
+    "unvisited_hands": 4030246,
+    "hand_updates": 2420000,
+    "maximum_updates_per_hand": 7,
+    "visit_histogram": {
+      "one": 1595926,
+      "two": 330790,
+      "three_to_four": 51739,
+      "five_to_nine": 458,
+      "ten_plus": 0
+    },
+    "scan_seconds": 5.772044601850212
+  },
+  "independent_response": {
+    "hands": 100,
+    "selection_deals_per_hand": 100,
+    "holdout_deals_per_hand": 200,
+    "seed": 123,
+    "gain_points_per_deal": 2.273606046,
+    "standard_error": 0.07567519721,
+    "approximate_95_margin": 0.1483233865,
+    "interpretation": "Learned-response exploitability lower bound, not a certificate. Same evaluation configuration as the 210k checkpoint.",
+    "previous_210k_gain": 2.280033047,
+    "previous_210k_95_margin": 0.1480092244
+  },
+  "next_gate": "Reduce per-hand chance noise and measure learning curves before budgeting a long run; current data do not show a clear strength improvement."
+}

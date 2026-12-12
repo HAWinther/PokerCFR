@@ -1,7 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <title>Razz Strategy Grid</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--SITE_FONTS-->
 <style>
 /* Layout: a control column (spot picker = upcard matrix, decision path) beside the 91-hand down-card grid; stacks on phones */
 :root {
@@ -107,6 +110,10 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: 28px; letter
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); display: grid; gap: 10px; justify-items: center; }
 @media (prefers-reduced-motion: no-preference) { .hc, .ucell { transition: opacity 120ms ease; } }
 </style>
+<style>/*SITE_CSS*/</style>
+</head>
+<body>
+<!--SITE_HEADER-->
 
 <div class="wrap">
   <header>
@@ -241,7 +248,7 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: 28px; letter
 
   function renderSpot() {
     const bi = bringIn(S.u, S.o);
-    $("spot").innerHTML = `<div class="card down">??</div><div class="card down">??</div><div class="card">${R[S.u]}</div>
+    $("spot").innerHTML = `<div class="card down" aria-label="Unknown card">X</div><div class="card down" aria-label="Unknown card">X</div><div class="card">${R[S.u]}</div>
       <span class="vs">vs</span><div class="card">${R[S.o]}</div>
       <span class="note">${bi === 0 ? "You bring in" : "The opponent brings in"}</span>`;
     $("bringin").hidden = S.u !== S.o;
@@ -334,3 +341,7 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: 28px; letter
   if (raw && raw !== "/*DATA*/") { try { load(JSON.parse(raw)); } catch (e) { $("meta").textContent = "Embedded data could not be read: " + e.message; } }
 })();
 </script>
+
+<!--SITE_FOOTER-->
+</body>
+</html>

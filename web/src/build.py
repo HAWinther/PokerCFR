@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Builds the self-contained pages (explorer.html, trainer.html, third_street.html) from the templates in src/
+"""Builds the self-contained pages (index.html, explorer.html, trainer.html, third_street.html) from the templates in src/
 and the strategy data in data/.
 
-    python3 web/src/build.py                     # all three pages, from web/data/
+    python3 web/src/build.py                     # all four pages, from web/data/
     python3 web/src/build.py --data other/dir    # from another export of the solver
 
 The data comes from the cfr_razz_full tool (see web/README.md), run from the repository root:
@@ -27,8 +27,32 @@ def read(path):
     raise SystemExit(f"missing {path} (or {path}.gz)")
 
 
+def add_site_shell(page, page_id):
+    """Inline shared chrome and the banner; keep each output usable as a standalone file."""
+    css = open(os.path.join(SRC, "site.css"), encoding="utf-8").read()
+    banner = base64.b64encode(open(os.path.join(SRC, "assets", "banner_poker.jpg"), "rb").read()).decode()
+    css = css.replace("@@BANNER_IMAGE@@", "data:image/jpeg;base64," + banner)
+    header = open(os.path.join(SRC, "site-header.html"), encoding="utf-8").read()
+    for name in ("index", "trainer", "explorer", "third_street"):
+        header = header.replace("@@CURRENT_" + name.upper() + "@@", 'aria-current="page"' if name == page_id else "")
+    footer = open(os.path.join(SRC, "site-footer.html"), encoding="utf-8").read()
+    fonts = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">'
+    for marker, value in (("/*SITE_CSS*/", css), ("<!--SITE_HEADER-->", header), ("<!--SITE_FOOTER-->", footer), ("<!--SITE_FONTS-->", fonts)):
+        if page.count(marker) != 1:
+            raise SystemExit(f"Expected exactly one {marker} in {page_id}")
+        page = page.replace(marker, value, 1)
+    return page
+
+
+def build_index(out):
+    page = open(os.path.join(SRC, "index.template.html"), encoding="utf-8").read()
+    open(out, "w", encoding="utf-8").write(add_site_shell(page, "index"))
+    print(f"Wrote {out} ({os.path.getsize(out) / 1e6:.1f} MB)")
+
+
 def build_strategy_page(template, data_dir, out):
     page = open(os.path.join(SRC, template), encoding="utf-8").read()
+    page = add_site_shell(page, template.split(".")[0])
     page = page.replace("/*ENGINE*/", open(os.path.join(SRC, "razz_engine.js"), encoding="utf-8").read(), 1)
     for file in TABLES:
         marker = "/*" + file.split(".")[0] + "*/"
@@ -41,6 +65,7 @@ def build_strategy_page(template, data_dir, out):
 
 def build_third_street(json_path, out):
     page = open(os.path.join(SRC, "third_street.template.html"), encoding="utf-8").read()
+    page = add_site_shell(page, "third_street")
     page = page.replace("/*DATA*/", read(json_path).decode("utf-8").strip(), 1)
     open(out, "w", encoding="utf-8").write(page)
     print(f"Wrote {out} ({os.path.getsize(out) / 1e6:.1f} MB)")
@@ -51,6 +76,8 @@ def main():
     ap.add_argument("--data", default=os.path.join(ROOT, "data"), help="folder with strategy/ and third_street.json")
     ap.add_argument("--out", default=ROOT, help="where to write the pages")
     args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    build_index(os.path.join(args.out, "index.html"))
     build_strategy_page("explorer.template.html", os.path.join(args.data, "strategy"), os.path.join(args.out, "explorer.html"))
     build_strategy_page("trainer.template.html", os.path.join(args.data, "strategy"), os.path.join(args.out, "trainer.html"))
     build_third_street(os.path.join(args.data, "third_street.json"), os.path.join(args.out, "third_street.html"))

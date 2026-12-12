@@ -25,6 +25,7 @@
 // different abstractions) against each other.
 //=====================================================================================
 
+#include "ActionBuffer.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -63,7 +64,8 @@ namespace MCCFR {
 
     // Plays out s with p0 for player 0 and p1 for player 1, sampling actions; returns player 0's utility
     static double playout(const GAME & g, State s, const Policy & p0, const Policy & p1, std::mt19937_64 & rng) {
-      double st[8];
+      detail::ActionBuffer<double> st_buffer(g.max_actions());
+      double * st = st_buffer.data();
       while(not g.is_terminal(s)) {
         const int pl = g.current_player(s), na = g.num_actions(s);
         (pl == 0 ? p0 : p1)(s, na, st);
@@ -179,7 +181,9 @@ namespace MCCFR {
       }
       // One sample of V(pi) - V(sigma) (see round)
       double gain_sample(State s, const Policy & pi, std::mt19937_64 & rng, double * cat = nullptr) const {
-        double sp[8], ss[8], q[8], total = 0;
+        detail::ActionBuffer<double> sp_buffer(A), ss_buffer(A), q_buffer(A);
+        double * sp=sp_buffer.data(), * ss=ss_buffer.data(), * q=q_buffer.data();
+        double total = 0;
         while(not g.is_terminal(s)) {
           const int pl = g.current_player(s), na = g.num_actions(s);
           if(pl == br) {
@@ -213,7 +217,8 @@ namespace MCCFR {
 
       // Plays one deal with pi / sigma; at the responder's decisions, rolls out every action
       void sample_deal(State s, const Policy & pi, std::mt19937_64 & rng) {
-        double st[8], v[8];
+        detail::ActionBuffer<double> st_buffer(A), v_buffer(A);
+        double * st=st_buffer.data(), * v=v_buffer.data();
         const Policy & p0 = br == 0 ? pi : sig;
         const Policy & p1 = br == 1 ? pi : sig;
         while(not g.is_terminal(s)) {

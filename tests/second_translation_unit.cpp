@@ -15,6 +15,11 @@
 #include "RazzResolve.h"
 #include "RazzMulti.h"
 #include "RazzMultiMCCFR.h"
+#include "Taiwanese.h"
+#include "TaiwaneseIndex.h"
+#include "TaiwaneseBaseline.h"
+#include "TaiwaneseCanonicalGame.h"
+#include "TaiwaneseMCCFR.h"
 #include "TestsCFR.h"
 #include "TestsRazzMulti.h"
 

@@ -1,7 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <title>Razz Trainer</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--SITE_FONTS-->
 <style>
 /* Layout: the felt table across the top; below it your move + coaching on the left, the hand log on the right; one column on phones */
 :root {
@@ -149,6 +152,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 #move { display: grid; gap: 10px; }
 .loading { padding: 40px; text-align: center; color: var(--muted); }
 </style>
+<style>/*SITE_CSS*/</style>
+</head>
+<body>
+<!--SITE_HEADER-->
 
 <div class="wrap">
   <header>
@@ -346,10 +353,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     render();
   }
 
-  // Cards drawn as SVG (a face with corner indices and a large suit, or a patterned back)
+  // Cards drawn as SVG (a face with corner indices and a large suit, or an X for an unknown card)
   function cardHTML(c, opts = {}) {
     const cls = `card-slot${opts.down ? " down" : ""}${opts.gap ? " group" : ""}`;
-    if (opts.back) return `<div class="${cls}"><svg class="playing-card" viewBox="0 0 100 140" role="img" aria-label="face-down card"><rect x="1" y="1" width="98" height="138" rx="8" fill="#eef1e8" stroke="#d5ddd8" stroke-width="1.5"/><rect x="6" y="6" width="88" height="128" rx="5" fill="#194653"/><rect x="9" y="9" width="82" height="122" rx="4" fill="none" stroke="#94b4af" stroke-width=".8"/><path d="M50 36 78 70 50 104 22 70Z" fill="none" stroke="#d1b773" stroke-width="1.4"/><path d="M50 50 66 70 50 90 34 70Z" fill="#d1b77333" stroke="#d1b773" stroke-width=".8"/></svg></div>`;
+    if (opts.back) return `<div class="${cls}"><svg class="playing-card" viewBox="0 0 100 140" role="img" aria-label="Unknown card"><rect x="1" y="1" width="98" height="138" rx="8" fill="#f1f5f9" stroke="#b5c4d4" stroke-width="1.5" stroke-dasharray="4 3"/><text x="50" y="72" text-anchor="middle" dominant-baseline="middle" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="600" fill="#64748b">X</text></svg></div>`;
     const r = R[rank(c)], su = SUITS[suit(c)], col = RED[suit(c)] ? "#b72d3d" : "#192c38";
     const name = `${{ A: "Ace", T: "Ten", J: "Jack", Q: "Queen", K: "King" }[r] || r} of ${["spades", "hearts", "clubs", "diamonds"][suit(c)]}${opts.down ? ", face down (only you see it)" : ""}`;
     const label = r === "T" ? "10" : r, corner = `<text x="9" y="30" font-family="Georgia, serif" font-weight="700" font-size="${r === "T" ? 24 : 28}">${label}</text><text x="10" y="52" font-size="20">${su}</text>`;
@@ -567,3 +574,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   })();
 })();
 </script>
+
+<!--SITE_FOOTER-->
+</body>
+</html>

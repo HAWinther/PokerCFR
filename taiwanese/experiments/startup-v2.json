@@ -1,0 +1,70 @@
+{
+  "version": "fast-load-v2",
+  "format": "TWRES1 unchanged",
+  "original_training_checkpoint_modified": false,
+  "changes": [
+    "native multi-megabyte block reads",
+    "one parallel payload verification pass",
+    "native executable independent of SQLite",
+    "optional page-ordered SQLite memory snapshot with WAL support",
+    "allocation/read/verification progress and elapsed stages",
+    "clean upgrade script checks executable version"
+  ],
+  "validation": {
+    "focused_legacy_and_native_suites": {
+      "passed": 6,
+      "seconds": 16.19
+    },
+    "sqlite_discovery_disabled_native_build_and_cli": {
+      "passed": 2,
+      "seconds": 2.55
+    },
+    "asan_ubsan": {
+      "passed": 2,
+      "seconds": 5.11
+    },
+    "tsan": {
+      "passed": 2,
+      "seconds": 15.23
+    },
+    "native_dynamic_dependencies": [
+      "libc++",
+      "libSystem"
+    ],
+    "tests": [
+      "every-row byte equality with 1 and 8 load workers",
+      "exact serial restart",
+      "multi-block boundary duplicate IDs",
+      "truncated/extra payload",
+      "existing disk corruption and restart tests",
+      "SQLite memory/stream parity",
+      "committed WAL snapshot import",
+      "native-only CLI fresh/resume/verify/response"
+    ]
+  },
+  "benchmark": {
+    "workload": "synthetic payload, 262144 rows; no learned-strategy claim",
+    "native_bytes": 228589568,
+    "cache": "warm/uncontrolled OS cache; three sequential process trials per case",
+    "old_native_median_seconds": 1.1403,
+    "new_native_one_thread_median_seconds": 0.921063,
+    "new_native_12_threads_median_seconds": 0.506105,
+    "old_sqlite_median_seconds": 1.36814,
+    "ram_snapshot_sqlite_median_seconds": 1.73087,
+    "stream_sqlite_median_seconds": 1.43684,
+    "public_sqlite_free_cli_native_seconds": 0.565890872
+  },
+  "limits": [
+    "full-size cold-cache cluster startup not yet measured",
+    "optional RAM SQLite import trades extra memory for sequential page reads and was slower in warm-file testing",
+    "cluster training accuracy and convergence remain separate"
+  ],
+  "source_sha256": {
+    "CMakeLists.txt": "3426a443a42c4d835d351d9cdf4df195a7c1bb3be9a499a072d82eba3d516caf",
+    "taiwanese/TaiwaneseCheckpoint.h": "f768e338e43fd096d2d1de2feb60cbdb390d7892750671cdeb2eb0bbbdd054fc",
+    "taiwanese/TaiwaneseDiskSolver.h": "1fd830e8f30691ec2b71fc431a67b510f75cba446250bff4a0fa0b8999b5fb00",
+    "taiwanese/TaiwaneseResidentSolver.h": "0710b03ca581b750e0055e9353b461f000f291869d92edd75aab956e248a3696",
+    "tools/cfr_taiwanese_resident.cpp": "22ea2610e8f152121e67d527f580af326a7fe159f5f70e815dd4d84a701e356c",
+    "install_fast_startup.sh": "3db5ce735c240bd164e286611d32092dc87c161b97592b912f3f6f17b57f9913"
+  }
+}
