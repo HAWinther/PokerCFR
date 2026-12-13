@@ -1,0 +1,111 @@
+{
+  "source_snapshot": "8cd0e35",
+  "date": "2026-12-13",
+  "resident_bytes": {
+    "natural": 5191913376,
+    "joker": 6140107584
+  },
+  "compact_bytes": {
+    "natural_implemented": 48073336,
+    "joker_projected_only": 56852912
+  },
+  "evaluator_benchmark": {
+    "source": "../experiments/joker-evaluator-2026-12-13/",
+    "threads_1": {
+      "samples": 30000,
+      "threads": 1,
+      "seed": 456,
+      "table_initialization_seconds": 0.213171749,
+      "table_bytes": 2342600,
+      "timing": "median of 3 warmed passes; generated deals excluded; no CFR training",
+      "native_parts_per_second": 163005.7885,
+      "native_full_deals_per_second": 16968.03628,
+      "cases": [
+        {
+          "name": "zero_jokers",
+          "parts_per_second": 167522.1146,
+          "parts_slowdown_vs_native": 0.9730404183,
+          "full_deals_per_second": 16898.87702,
+          "full_slowdown_vs_native": 1.004092536
+        },
+        {
+          "name": "one_joker_in_hero",
+          "parts_per_second": 94196.77856,
+          "parts_slowdown_vs_native": 1.730481562,
+          "full_deals_per_second": 13983.79236,
+          "full_slowdown_vs_native": 1.213407339
+        },
+        {
+          "name": "two_jokers_in_hero",
+          "parts_per_second": 77151.29084,
+          "parts_slowdown_vs_native": 2.112807015,
+          "full_deals_per_second": 12653.90536,
+          "full_slowdown_vs_native": 1.340932763
+        },
+        {
+          "name": "physical_54_card_mix",
+          "parts_per_second": 116427.9174,
+          "parts_slowdown_vs_native": 1.400057581,
+          "full_deals_per_second": 15136.40169,
+          "full_slowdown_vs_native": 1.121008587
+        }
+      ],
+      "checksum": "8487789892313972511"
+    },
+    "threads_4": {
+      "samples": 30000,
+      "threads": 4,
+      "seed": 456,
+      "table_initialization_seconds": 0.220190464,
+      "table_bytes": 2342600,
+      "timing": "median of 3 warmed passes; generated deals excluded; no CFR training",
+      "native_parts_per_second": 608734.2036,
+      "native_full_deals_per_second": 84858.1091,
+      "cases": [
+        {
+          "name": "zero_jokers",
+          "parts_per_second": 771070.2463,
+          "parts_slowdown_vs_native": 0.7894665973,
+          "full_deals_per_second": 74675.28944,
+          "full_slowdown_vs_native": 1.136361301
+        },
+        {
+          "name": "one_joker_in_hero",
+          "parts_per_second": 336416.6442,
+          "parts_slowdown_vs_native": 1.80946518,
+          "full_deals_per_second": 58232.21507,
+          "full_slowdown_vs_native": 1.457236497
+        },
+        {
+          "name": "two_jokers_in_hero",
+          "parts_per_second": 385169.3965,
+          "parts_slowdown_vs_native": 1.580432426,
+          "full_deals_per_second": 53310.55129,
+          "full_slowdown_vs_native": 1.591769491
+        },
+        {
+          "name": "physical_54_card_mix",
+          "parts_per_second": 527783.7412,
+          "parts_slowdown_vs_native": 1.15337809,
+          "full_deals_per_second": 67880.52676,
+          "full_slowdown_vs_native": 1.250109761
+        }
+      ],
+      "checksum": "8487789892313972511"
+    }
+  },
+  "illustrative_extrapolation": {
+    "one_billion_gain_approximate_user_report": 0.25,
+    "four_billion_gain_user_report": 0.07867643327,
+    "requires_comparable_probes": true,
+    "power_exponent": 0.8339623170216898,
+    "target_001_total_iterations": 47452904517,
+    "square_root_alternative_total_iterations": 247599246084
+  },
+  "limitations": [
+    "No full joker solve performed.",
+    "Cluster observations in the guide are user-reported, with incomplete settings.",
+    "Projected joker browser payload is not an implemented export.",
+    "Measured response gains are lower bounds, not certification."
+  ]
+}

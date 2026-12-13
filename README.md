@@ -51,6 +51,9 @@ The [two-joker native variant](taiwanese/JOKERS.md) adds exact legal wildcard ev
 private-only joker dealing, joker-aware indexing, and a separate native solver/evaluator
 CLI. Its evaluator is validated and benchmarked; joker training has not been started.
 The [plan](taiwanese/PLAN.md) records the validation and compute gates.
+For algorithms, performance numbers, design corrections and implementation advice, see the
+[detailed implementation guide](taiwanese/SOLVER_IMPLEMENTATION_GUIDE.md) and its
+[PDF edition](taiwanese/guide/Taiwanese_Solver_Implementation_Guide.pdf).
 
 ## Building
 

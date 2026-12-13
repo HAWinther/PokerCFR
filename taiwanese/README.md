@@ -699,3 +699,11 @@ results and the `cfr_taiwanese_joker` tool. Jokers are private-only and optimize
 each chosen legal final five. The native variant has separate indexing/checkpoint
 identity and reuses the resident CFR backend. No joker training has been started;
 the deployed browser strategy remains the natural-card version.
+
+## Detailed implementation guide
+
+[Building the Taiwanese Poker Solver](SOLVER_IMPLEMENTATION_GUIDE.md) documents the
+algorithms, evaluator/index optimizations, update semantics, storage and restart work,
+parallelism, measurement pitfalls, browser compression, and joker extension. A
+[typeset PDF](guide/Taiwanese_Solver_Implementation_Guide.pdf), reproducible figures,
+and numeric provenance accompany the editable source.
