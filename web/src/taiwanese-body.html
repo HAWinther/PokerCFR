@@ -27,8 +27,8 @@
     <p id="tw-progress" class="tw-muted" role="status" aria-live="polite"></p>
   </section>
   <section id="tw-feedback" class="tw-panel" hidden aria-label="Decision feedback">
-    <h2>Your decision</h2><p id="tw-verdict" class="tw-verdict"></p><p id="tw-ev"></p><div id="tw-comparison"></div>
-    <p class="tw-muted">The comparison is selected on one sample and checked on fresh deals. Error bars are approximate 95% Monte Carlo intervals. Close results need more samples; strategy frequency alone does not make a decision a mistake.</p>
+    <h2>GTO solution</h2><button type="button" id="tw-verdict" class="tw-verdict" disabled></button><div id="tw-ev" class="tw-ev-grid"></div><div id="tw-comparison"></div>
+    <p class="tw-muted">The GTO arrangement shown is estimated against the loaded opponent model, using one sample to search and fresh deals to check. Demo mode uses random opponents. Error bars are approximate 95% Monte Carlo intervals. Close results need more samples; strategy frequency alone does not make a decision a mistake.</p>
     <div id="tw-suggestions" hidden><h3>Heads-up strategy suggestions</h3><p id="tw-retained" class="tw-muted"></p><div id="tw-suggestion-list" class="tw-suggestion-list"></div></div>
   </section>
   <p id="tw-error" class="tw-error" role="alert" hidden></p>
