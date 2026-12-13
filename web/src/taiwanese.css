@@ -8,3 +8,7 @@
 @media(max-width:390px){.tw-opponent-seats{gap:6px}.tw-opponent-seats .tw-row{gap:3px}.tw-opponent-seats .tw-row>.tw-card{width:27px;min-height:39px;font-size:15px}.tw-seat-heading{gap:6px}.tw-table{padding-left:7px;padding-right:7px}.tw-hand-box .tw-card small{font-size:8px}}
 
 .tw-table .tw-pyramid>div>span{color:#d6ece4;font-size:10px;line-height:1.5;letter-spacing:.03em}
+
+/* Board-specific row points are displayed from each seat's perspective. */
+.tw-opponent-seats{flex-wrap:wrap}.tw-opponent-seats>.tw-seat{flex:0 0 auto;max-width:100%}.tw-table .tw-pyramid>.tw-score-key{flex-direction:row;justify-content:space-between;align-items:center;gap:12px;color:#d6ece4;font-size:10px}.tw-table .tw-pyramid>.tw-score-key>span{font-size:10px;letter-spacing:0}.tw-row-score{display:inline-flex;align-self:center;align-items:center;justify-content:center;flex:0 0 26px;width:26px;border-radius:4px;font:700 14px/26px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}.tw-score-positive{color:#86efac;background:#063d2866}.tw-score-negative{color:#fda4af;background:#591b2966}.tw-score-neutral{color:#d1ded8;background:#ffffff0c}.tw-score-pending{visibility:hidden}.tw-hero .tw-seat-score{max-width:260px;margin-left:auto;margin-right:auto}
+@media(max-width:640px){.tw-opponent-seats .tw-row>.tw-card{width:27px;min-height:39px;font-size:15px}.tw-opponent-seats .tw-row{gap:3px}.tw-opponent-seats .tw-row-score{flex-basis:20px;width:20px;font-size:12px;line-height:24px}.tw-opponent-seats .tw-seat-score{max-width:165px}}

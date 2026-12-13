@@ -15,7 +15,7 @@
     <div class="tw-table" aria-label="Poker table">
       <div id="tw-opponent-seats" class="tw-opponent-seats"></div>
       <div class="tw-boards"><div><h3>Board 1</h3><div id="tw-board-0" class="tw-row"></div></div><div><h3>Board 2</h3><div id="tw-board-1" class="tw-row"></div></div></div>
-      <section class="tw-seat tw-hero" aria-label="Your table arrangement"><h3>You</h3><div class="tw-arrangement tw-pyramid"><div><h3>Top · 1</h3><div id="tw-top" class="tw-row"></div></div><div><h3>Middle · 2</h3><div id="tw-middle" class="tw-row"></div></div><div><h3>Bottom · 4</h3><div id="tw-bottom" class="tw-row"></div></div></div></section>
+      <section class="tw-seat tw-hero" aria-label="Your table arrangement"><h3>You</h3><div class="tw-arrangement tw-pyramid"><div><h3>Top · 1</h3><div id="tw-top" class="tw-row"></div></div><div><h3>Middle · 2</h3><div id="tw-middle" class="tw-row"></div></div><div><h3>Bottom · 4</h3><div id="tw-bottom" class="tw-row"></div></div></div><div id="tw-hero-score" class="tw-seat-score" hidden></div></section>
     </div>
     <div class="tw-hand-box">
       <div class="tw-step"><h2>Your seven cards</h2><button id="tw-new">New hand</button><span id="tw-session" class="tw-muted">0 hands · 0 points</span></div><p id="tw-instruction" class="tw-muted">Choose your top card.</p>
