@@ -11,6 +11,12 @@
   <div class="tw-controls"><label>Practice a hand<input id="tw-custom" type="text" placeholder="As Ah 2s 2h 3s 3h Kd" autocomplete="off" spellcheck="false"></label><button id="tw-use" class="tw-secondary">Use hand</button></div>
   <section class="tw-panel tw-play-area" aria-label="Your arrangement and table">
     <div class="tw-table-toolbar"><h2>The table</h2><button id="tw-clear" type="button" class="tw-secondary" title="Clear the arrangement and keep your seven cards">Clear</button><button id="tw-add-opponent" class="tw-secondary">+ Add opponent</button><span id="tw-seat-count" class="tw-muted"></span></div>
+    <div class="tw-scoreboard" role="group" aria-label="Running score">
+      <div><span class="tw-scoreboard-label">Running score</span><span id="tw-session" class="tw-muted">0 hands played</span></div>
+      <div><span class="tw-scoreboard-label">You</span><strong id="tw-total">0</strong></div>
+      <div><span class="tw-scoreboard-label">Opponents combined</span><strong id="tw-opponents-total">0</strong></div>
+      <button id="tw-reset-score" type="button" class="tw-secondary">Reset score</button>
+    </div>
     <p id="tw-multiway-note" class="tw-muted" hidden>Three-player practice: scores, including scoop bonuses, are added separately against each opponent. Under these rules, a heads-up equilibrium also applies multiway. The trained strategy remains approximate.</p>
     <div class="tw-table" aria-label="Poker table">
       <div id="tw-opponent-seats" class="tw-opponent-seats"></div>
@@ -18,7 +24,7 @@
       <section class="tw-seat tw-hero" aria-label="Your table arrangement"><h3>You</h3><div class="tw-arrangement tw-pyramid"><div><h3>Top · 1</h3><div id="tw-top" class="tw-row"></div></div><div><h3>Middle · 2</h3><div id="tw-middle" class="tw-row"></div></div><div><h3>Bottom · 4</h3><div id="tw-bottom" class="tw-row"></div></div></div><div id="tw-hero-score" class="tw-seat-score" hidden></div></section>
     </div>
     <div class="tw-hand-box">
-      <div class="tw-step"><h2>Your seven cards</h2><button id="tw-new">New hand</button><span id="tw-session" class="tw-muted">0 hands · 0 points</span></div><p id="tw-instruction" class="tw-muted">Choose your top card.</p>
+      <div class="tw-step"><h2>Your seven cards</h2><button id="tw-new">New hand</button></div><p id="tw-instruction" class="tw-muted">Choose your top card.</p>
       <div id="tw-hand" class="tw-seven" aria-label="Choose cards for your arrangement"></div>
       <div class="tw-placement" role="group" aria-label="Place cards in"><button id="tw-place-top" class="tw-secondary" aria-pressed="true">Choose top · 1</button><button id="tw-place-middle" class="tw-secondary" aria-pressed="false">Choose middle · 2</button><span class="tw-muted">The remaining four go on the bottom.</span></div>
     </div>
