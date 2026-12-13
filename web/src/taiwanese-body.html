@@ -33,8 +33,13 @@
     <p id="tw-progress" class="tw-muted" role="status" aria-live="polite"></p>
   </section>
   <section id="tw-feedback" class="tw-panel" hidden aria-label="Decision feedback">
-    <h2>GTO solution</h2><button type="button" id="tw-verdict" class="tw-verdict" disabled></button><div id="tw-ev" class="tw-ev-grid"></div><div id="tw-comparison"></div>
-    <p class="tw-muted">The GTO arrangement shown is estimated against the loaded opponent model, using one sample to search and fresh deals to check. Demo mode uses random opponents. Error bars are approximate 95% Monte Carlo intervals. Close results need more samples; strategy frequency alone does not make a decision a mistake.</p>
+    <h2>GTO solution</h2><button type="button" id="tw-verdict" class="tw-verdict" disabled></button>
+    <div class="tw-muted">
+      <p><strong>Good enough:</strong> the estimates do not establish that your arrangement is a mistake. <strong>It may still be a poor arrangement.</strong> The search may have missed a better option, or the estimated difference may be too uncertain to distinguish. More samples can change the verdict.</p>
+      <p><strong>Mistake:</strong> the displayed alternative has a higher estimated EV, with an advantage larger than the approximate 95% Monte Carlo error margin. This is evidence of a mistake against the opponent model being used, rather than a mathematical proof.</p>
+    </div>
+    <div id="tw-ev" class="tw-ev-grid"></div><div id="tw-comparison"></div>
+    <p class="tw-muted">The GTO arrangement shown is estimated against the loaded opponent model, using one sample to search and fresh deals to check. Demo mode uses random opponents. Error bars are approximate 95% Monte Carlo intervals for sampling uncertainty; they do not bound strategy approximation or search error. Close results need more samples; strategy frequency alone does not make a decision a mistake.</p>
     <div id="tw-suggestions" hidden><h3>Trained strategy suggestions</h3><p id="tw-retained" class="tw-muted"></p><div id="tw-suggestion-list" class="tw-suggestion-list"></div></div>
   </section>
   <p id="tw-error" class="tw-error" role="alert" hidden></p>
