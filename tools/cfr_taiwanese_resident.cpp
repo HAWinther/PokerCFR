@@ -1,4 +1,5 @@
 #include "TaiwaneseResidentSolver.h"
+#include "TaiwaneseTop4.h"
 #include <chrono>
 #include <csignal>
 #include <iomanip>
@@ -20,6 +21,56 @@ namespace {
 int main(int argc, char ** argv) {
     try {
         const std::string command = argc > 1 ? argv[1] : "help";
+        if (command == "response-top4") {
+            if (argc < 6)
+                throw std::invalid_argument(
+                    "response-top4 strategy.bin hands selection holdout [--eval-seed 123] [--csv NEW-file]");
+            const auto hands = uint64_t(number(argv[3], 2)), selection = uint64_t(number(argv[4], 2)),
+                       holdout = uint64_t(number(argv[5], 2));
+            uint64_t seed = 123;
+            std::string csv;
+            for (int i = 6; i < argc; i++) {
+                const std::string flag = argv[i];
+                if (i + 1 >= argc)
+                    throw std::invalid_argument("Missing top-four response option");
+                const auto * value = argv[++i];
+                if (flag == "--eval-seed")
+                    seed = uint64_t(number(value, 1));
+                else if (flag == "--csv")
+                    csv = value;
+                else
+                    throw std::invalid_argument("Unknown top-four response option");
+            }
+            if (!csv.empty() && std::filesystem::exists(csv))
+                throw std::invalid_argument("Response CSV already exists");
+            TAIWANESE::top4::Policy policy(argv[2]);
+            TAIWANESE::SharedCanonicalGame game;
+            std::cout << "Compressed top-four policy; source_iterations " << policy.iterations() << " source_digest "
+                      << policy.digest() << std::endl;
+            std::ofstream out;
+            if (!csv.empty()) {
+                out.open(csv);
+                if (!out)
+                    throw std::runtime_error("Cannot create compact response CSV");
+                out << std::setprecision(17)
+                    << "index,canonical_id,selected_action,response_ev,policy_ev,gain,policy_view,iterations,"
+                       "evaluation_seed,table_digest\n";
+            }
+            const auto result = TAIWANESE::evaluate_response(
+                game, policy, hands, selection, holdout, seed, [&](const TAIWANESE::ResponseObservation & o) {
+                    if (out.is_open()) {
+                        out << o.index << "," << o.canonical_id << "," << o.action << "," << o.response_ev << ","
+                            << o.policy_ev << "," << o.gain << ",top4," << policy.iterations() << "," << seed << ","
+                            << policy.digest() << "\n";
+                        if (!out)
+                            throw std::runtime_error("Compact response CSV write failed");
+                    }
+                });
+            std::cout << std::setprecision(10) << "gain " << result.gain << " SE " << result.standard_error
+                      << " approximate_95_margin " << 1.96 * result.standard_error
+                      << "\nMeasured response gain is a lower bound, not a convergence certificate.\n";
+            return 0;
+        }
         if (command == "version") {
             std::cout << "cfr_taiwanese_resident fast-load-v2 "
 #ifdef CFR_RESIDENT_SQLITE_IMPORT
@@ -38,6 +89,9 @@ int main(int argc, char ** argv) {
             std::cout << "Native-only build: SQLite is not required.\n";
 #endif
             std::cout
+                << "cfr_taiwanese_resident response-top4 strategy.bin hands selection holdout [--eval-seed 123] [--csv "
+                   "NEW-file]\n"
+                << "cfr_taiwanese_resident export-top4 checkpoint.twres NEW-directory [--memory-mib 8192]\n"
                 << "cfr_taiwanese_resident train-new iterations NEW-checkpoint.twres [--seed 42] [--parallel] "
                    "[--threads 128] [--memory-mib 8192] [--checkpoint-every 100000] [--seconds N]\n"
                 << "cfr_taiwanese_resident train additional_iterations checkpoint.twres [--threads 1] "
@@ -54,11 +108,12 @@ int main(int argc, char ** argv) {
                    "serial-equivalent.\n";
             return 0;
         }
-        const bool fresh = command == "train-new", importing = command == "import",
-                   training = command == "train" || fresh, response = command == "response";
-        if (!importing && !training && !response && command != "verify")
+        const bool exporting = command == "export-top4", fresh = command == "train-new",
+                   importing = command == "import", training = command == "train" || fresh,
+                   response = command == "response";
+        if (!exporting && !importing && !training && !response && command != "verify")
             throw std::invalid_argument("Unknown resident command");
-        const int options = importing || training ? 4 : response ? 6 : 3;
+        const int options = importing || training || exporting ? 4 : response ? 6 : 3;
         if (argc < options)
             throw std::invalid_argument("Missing arguments; use help");
         const std::filesystem::path path = argv[training ? 3 : 2];
@@ -182,6 +237,13 @@ int main(int argc, char ** argv) {
         std::cout << std::setprecision(10) << "loaded_iterations " << solver.iterations() << " table_bytes "
                   << solver.table_bytes() << " initialization_seconds "
                   << std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() << std::endl;
+        if (exporting) {
+            TAIWANESE::top4::export_policy(solver, argv[3], [](uint32_t done, uint32_t total) {
+                std::cout << "exported_rows " << done << " total " << total << std::endl;
+            });
+            std::cout << "Exported top-four strategy and compression diagnostics.\n";
+            return 0;
+        }
         if (importing) {
             solver.save(argv[3]);
             std::cout << "Imported and validated; source unchanged.\n";

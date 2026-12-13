@@ -1,0 +1,50 @@
+{
+  "source": {
+    "iterations": 4000000000,
+    "tableDigest": "17564566207396719610",
+    "policy": "average"
+  },
+  "payload": {
+    "url": "strategy.bin",
+    "bytes": 48073336,
+    "crc32": "a830153c"
+  },
+  "diagnostics": {
+    "physicalWeightedRetainedMass": 0.928041366381911,
+    "minimumRetainedMass": 0.0969109572260184,
+    "physicalWeightedL1": 0.14509641173753368,
+    "unvisitedRows": 0,
+    "tailMassBins": [
+      657365,
+      3137841,
+      960661,
+      832664,
+      420628
+    ]
+  },
+  "compressed_response": {
+    "hands": 500,
+    "selection": 1000,
+    "holdout": 2000,
+    "seed": 456,
+    "gain": 0.04093862134,
+    "standard_error": 0.003354755822,
+    "approximate_95_margin": 0.006575321411
+  },
+  "full_reference": {
+    "provenance": "User-reported 4-billion strong seed-456 result",
+    "selection": 1000,
+    "holdout": 2000,
+    "gain": 0.07867643327,
+    "standard_error": 0.003510183888,
+    "approximate_95_margin": 0.00687996042
+  },
+  "validation": {
+    "complete_js_payload_and_crc": true,
+    "cpp_response": true,
+    "browser_loaded_actual_trained_strategy": true,
+    "browser_hand_review_and_weighted_suggestions": true
+  },
+  "deployment": "Installed only in local static/PHP website copies; not published",
+  "interpretation": "Favorable sampled response result; not an upper-bound exploitability certificate or a universal proof that compression improves strength"
+}

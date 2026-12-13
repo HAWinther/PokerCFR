@@ -1,0 +1,41 @@
+{
+  "feature": "experimental top-four browser trainer v1",
+  "final_trained_strategy_installed": false,
+  "payload_bytes": 48073336,
+  "rows": 6009159,
+  "record_bytes": 8,
+  "representation": "four suit-stabiliser orbit representatives with original-mass byte weights",
+  "validation": {
+    "focused_resident_native_top4_suites_passed": 6,
+    "focused_seconds": 7.27,
+    "asan_ubsan_top4_passed": true,
+    "asan_seconds": 1.52,
+    "cross_language_fixture_count": 128,
+    "cross_language_checks": [
+      "hand index",
+      "card/action input mapping",
+      "all suit relabelings on symmetry fixtures",
+      "chosen-set reference payoffs",
+      "CRC/version/data shape",
+      "worker cancellation"
+    ],
+    "full_synthetic_export_and_cpp_reader": true,
+    "actual_export_loaded_by_js_decoder": true,
+    "compact_response_command_and_csv": true,
+    "browser_demo_hand_review_and_reset": true,
+    "php_syntax": true,
+    "existing_razz_scripts_and_data_unchanged": true
+  },
+  "limits": [
+    "Final checkpoint retention/quantization/response loss not yet measured",
+    "Synthetic test strategy not deployed",
+    "Browser local-file chooser automation did not complete; binary decoder validated independently"
+  ],
+  "source_sha256": {
+    "taiwanese/TaiwaneseTop4.h": "238573561929761db5aec0ff03bdfbfc6a0233958af112dc61a4e95ad53bf292",
+    "tools/cfr_taiwanese_resident.cpp": "0c9fdbbfe6650b4d69a9926bc58e8bba8f30366bc0f1b1cfb20a4d764c11e164",
+    "web/src/taiwanese-core.js": "782a25f30deff9c3c6b2f87491ebb6153d958f40de9ee5c5509ede9ee6a6e1bf",
+    "web/src/taiwanese-worker.js": "113b4105865535ef71863e8e410abae15ce34d6dbfde13c8819c348b7090e505",
+    "web/src/taiwanese-app.js": "285bf97603516c54794aa90a5218eec661c636a8a4c4fd113a2d8c31d2d23a77"
+  }
+}

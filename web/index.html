@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Razz tools | Poker Tools</title>
+<title>Poker strategy tools | Poker Tools</title>
 <style>
   :root { --bg: #f3f4f7; --surface: #fff; --fg: #1a1e27; --muted: #677083; --line: #dadee6; --accent: #2c5cc5; }
   @media (prefers-color-scheme: dark) { :root { --bg: #11141a; --surface: #191d25; --fg: #e5e8ee; --muted: #8e97a8; --line: #2b313d; --accent: #7ea2ff; color-scheme: dark; } }
@@ -90,7 +90,7 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
 .site-footer{margin-top:40px;padding:28px max(15px,calc((100% - 1110px)/2));background:#0f172a;color:#94a3b8;font-size:13px;line-height:1.7}
 .site-footer p{margin:0}.site-footer a{color:#cbd5e1}.site-footer a:hover{color:white}
 .site-home{display:grid;gap:24px}.site-home>h1{margin:0}.site-home>p{font-size:16px;max-width:85ch;color:#526174}
-.site-home>.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.site-home>.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px}
 .site-home a.card{padding:24px;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 2px 6px #0f172a03}
 .site-home a.card:hover{border-color:#0d9488;background:#f8fffd;text-decoration:none}
 .site-home a.card b{color:#0f172a;font-size:21px;margin-bottom:10px}.site-home a.card span{color:#526174;font-size:15px;line-height:1.7}
@@ -116,7 +116,8 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
     <a class="site-brand" href="index.html">Poker Tools</a>
     <div class="site-links">
       <a href="index.html" aria-current="page">Overview</a>
-      <a href="trainer.html" >Trainer</a>
+      <a href="trainer.html" >Razz trainer</a>
+      <a href="taiwanese.html" >Taiwanese</a>
       <a href="explorer.html" >Hand explorer</a>
       <a href="third_street.html" >Third-street charts</a>
     </div>
@@ -124,8 +125,9 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
       <summary>Tools</summary>
       <div>
         <a href="index.html" aria-current="page">Overview</a>
-        <a href="trainer.html" >Trainer</a>
-        <a href="explorer.html" >Hand explorer</a>
+        <a href="trainer.html" >Razz trainer</a>
+        <a href="taiwanese.html" >Taiwanese</a>
+      <a href="explorer.html" >Hand explorer</a>
         <a href="third_street.html" >Third-street charts</a>
       </div>
     </details>
@@ -133,20 +135,22 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
   </div>
 </nav>
 <div class="site-banner" aria-label="Poker Tools">
-  <div><strong>Poker Tools</strong><p>Razz trainer, hand explorer and strategy charts</p></div>
+  <div><strong>Poker Tools</strong><p>Razz tools and Taiwanese arrangement practice</p></div>
 </div>
 
 <main class="site-home">
-  <h1>Razz tools</h1>
+  <h1>Poker strategy tools</h1>
   <p>Heads-up limit razz, solved with counterfactual regret minimisation. Everything runs in your browser; no server.</p>
+  <p>Also try the experimental Taiwanese 1/2/4 arrangement trainer. It includes a random-opponent demo while the final compressed strategy is being prepared.</p>
   <div class="cards">
     <a class="card" href="trainer.html"><b>Trainer</b><span>Play random hands against the solver. Every decision you make is graded against its strategy; from fifth street on, the hand is solved for both ranges as it is played. Click any decision to see what every hand in that range would do.</span></a>
     <a class="card" href="explorer.html"><b>Hand explorer</b><span>Deal any upcards, pick the actions street by street, and watch both players' ranges and the strategy update.</span></a>
+    <a class="card" href="taiwanese.html"><b>Taiwanese · experimental</b><span>Arrange seven cards across three rows, play two boards and review estimated EV with fresh holdout deals. A trained top-four strategy can be loaded later.</span></a>
     <a class="card" href="third_street.html"><b>Third-street charts</b><span>Hold'em-style grids of the third-street strategy for every upcard matchup and decision.</span></a>
   </div>
 
   <section class="about" id="gto" aria-labelledby="gto-title">
-    <h2 id="gto-title">How close is this to GTO?</h2>
+    <h2 id="gto-title">How close is the Razz strategy to GTO?</h2>
     <p class="lead">Estimated distance from a game-theory-optimal strategy: <b>about 0.02 small bets per hand</b>, within roughly 0.015 to 0.03.
       That is about 2 small bets, or 1 big bet, per 100 hands that a perfect counter-strategy could win against it.
       About two thirds of that figure is measured exactly; the rest is an educated guess.</p>
@@ -214,7 +218,7 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
   </section>
 </main>
 <footer class="site-footer">
-  <p>Razz tools built with <a href="https://github.com/HAWinther/PokerCFR">PokerCFR</a> and <a href="https://github.com/HAWinther/PokerLibrary">PokerLibrary</a>. Calculations run on your device.</p>
+  <p>Poker tools built with <a href="https://github.com/HAWinther/PokerCFR">PokerCFR</a> and <a href="https://github.com/HAWinther/PokerLibrary">PokerLibrary</a>. Calculations run on your device.</p>
   <p><a href="index.html#gto">Strategy, measurements and limitations</a></p>
 </footer>
 

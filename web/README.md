@@ -86,3 +86,11 @@ optional; system fallbacks work offline. There is no PHP or JavaScript framework
 
 The styling rebuild preserves the application scripts and embedded strategy data. Navigation includes
 links between the overview, trainer, hand explorer and third-street charts, with a compact Tools menu on phones.
+
+## Taiwanese prototype
+
+`web/taiwanese.html` and `web/taiwanese/` provide the experimental 1/2/4 two-board trainer.
+It begins in clearly labelled random-opponent demo mode. A final trained top-four export
+can be installed into `web/taiwanese-data/` later. See
+[format, export and installation instructions](../taiwanese/TOP4.md). This page uses
+separate worker/assets and needs HTTP(S), unlike the self-contained Razz pages.

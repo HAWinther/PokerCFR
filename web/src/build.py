@@ -11,7 +11,7 @@ The data comes from the cfr_razz_full tool (see web/README.md), run from the rep
 Files may be plain or gzipped (.gz). The pages embed the data (gzipped, base64), so they open from disk in
 any modern browser, with no server.
 """
-import argparse, base64, gzip, os
+import argparse, base64, gzip, os, shutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
@@ -33,9 +33,11 @@ def add_site_shell(page, page_id):
     banner = base64.b64encode(open(os.path.join(SRC, "assets", "banner_poker.jpg"), "rb").read()).decode()
     css = css.replace("@@BANNER_IMAGE@@", "data:image/jpeg;base64," + banner)
     header = open(os.path.join(SRC, "site-header.html"), encoding="utf-8").read()
-    for name in ("index", "trainer", "explorer", "third_street"):
+    for name in ("index", "trainer", "explorer", "third_street", "taiwanese"):
         header = header.replace("@@CURRENT_" + name.upper() + "@@", 'aria-current="page"' if name == page_id else "")
     footer = open(os.path.join(SRC, "site-footer.html"), encoding="utf-8").read()
+    if page_id == "taiwanese":
+        footer = footer.replace("index.html#gto", "#tw-rules").replace("Strategy, measurements and limitations", "Taiwanese rules and limitations")
     fonts = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">'
     for marker, value in (("/*SITE_CSS*/", css), ("<!--SITE_HEADER-->", header), ("<!--SITE_FOOTER-->", footer), ("<!--SITE_FONTS-->", fonts)):
         if page.count(marker) != 1:
@@ -71,12 +73,39 @@ def build_third_street(json_path, out):
     print(f"Wrote {out} ({os.path.getsize(out) / 1e6:.1f} MB)")
 
 
+def build_taiwanese(out_dir, website_dir=None):
+    body = open(os.path.join(SRC, "taiwanese-body.html"), encoding="utf-8").read()
+    page = open(os.path.join(SRC, "taiwanese.template.html"), encoding="utf-8").read()
+    page = add_site_shell(page, "taiwanese").replace("<!--TAIWANESE_APP-->", body)
+    open(os.path.join(out_dir, "taiwanese.html"), "w", encoding="utf-8").write(page)
+    destinations = [out_dir] + ([website_dir] if website_dir else [])
+    for destination in destinations:
+        assets = os.path.join(destination, "taiwanese")
+        os.makedirs(assets, exist_ok=True)
+        for source, name in (("taiwanese-core.js", "core.js"), ("taiwanese-worker.js", "worker.js"), ("taiwanese-app.js", "app.js"), ("taiwanese.css", "trainer.css")):
+            shutil.copyfile(os.path.join(SRC, source), os.path.join(assets, name))
+        data_dir = os.path.join(destination, "taiwanese-data")
+        os.makedirs(data_dir, exist_ok=True)
+        placeholder = os.path.join(data_dir, "manifest.json")
+        if not os.path.exists(placeholder):
+            open(placeholder, "w", encoding="utf-8").write('{"format":"taiwanese-top4-v1","status":"not-installed"}\n')
+    if website_dir:
+        shutil.copyfile(os.path.join(SRC, "taiwanese-website.php"), os.path.join(website_dir, "taiwanese.php"))
+        open(os.path.join(website_dir, "taiwanese_content.php"), "w", encoding="utf-8").write(body)
+    print("Wrote Taiwanese trainer and browser worker assets")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.join(ROOT, "data"), help="folder with strategy/ and third_street.json")
     ap.add_argument("--out", default=ROOT, help="where to write the pages")
+    ap.add_argument("--taiwanese-only", action="store_true", help="build only the Taiwanese page and assets")
+    ap.add_argument("--website-dir", help="also install the Taiwanese page into the PHP poker website")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
+    build_taiwanese(args.out, args.website_dir)
+    if args.taiwanese_only:
+        return
     build_index(os.path.join(args.out, "index.html"))
     build_strategy_page("explorer.template.html", os.path.join(args.data, "strategy"), os.path.join(args.out, "explorer.html"))
     build_strategy_page("trainer.template.html", os.path.join(args.data, "strategy"), os.path.join(args.out, "trainer.html"))
