@@ -11,7 +11,7 @@ The data comes from the cfr_razz_full tool (see web/README.md), run from the rep
 Files may be plain or gzipped (.gz). The pages embed the data (gzipped, base64), so they open from disk in
 any modern browser, with no server.
 """
-import argparse, base64, gzip, os, shutil
+import argparse, base64, gzip, os, shutil, json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
@@ -73,7 +73,46 @@ def build_third_street(json_path, out):
     print(f"Wrote {out} ({os.path.getsize(out) / 1e6:.1f} MB)")
 
 
+def build_taiwanese_validation(out_dir, website_dir=None):
+    experiment = os.path.join(ROOT, "..", "taiwanese", "experiments", "sfd-example")
+    with open(os.path.join(experiment, "results.jsonl"), encoding="utf-8") as stream:
+        results = [json.loads(line) for line in stream if line.strip()]
+    with open(os.path.join(experiment, "reference.json"), encoding="utf-8") as stream:
+        reference = json.load(stream)
+    with open(os.path.join(experiment, "lookup.json"), encoding="utf-8") as stream:
+        lookup = json.load(stream)
+    by_variant = {row["variant"]: row for row in results}
+    models = [by_variant["natural"], by_variant["joker"]]
+    estimate = lambda value: f'{value["mean"]:+.3f} ± {value["margin95"]:.3f}'
+    row = lambda label, values: '<tr><th scope="row">' + label + '</th>' + ''.join('<td>' + value + '</td>' for value in values) + '</tr>'
+    summary = []
+    for label, key, index in [("Preferred set EV", "best_ev", 0), ("Sixes-middle EV", "shown_ev", 1)]:
+        summary.append(row(label, [f'{reference[key][4]:+.2f}'] + [estimate(model["sets"][index]["components"][4]) for model in models]))
+    summary.append(row("Cost of sixes in the middle", [f'{reference["displayed_loss"]:.2f}'] + [estimate(model["reference_minus_shown"][4]) for model in models]))
+    summary.append(row("Preferred set frequency", [f'{100 * reference["displayed_best_frequency"]:.0f}%'] + [f'{100 * lookup[variant]["bestFrequency"]:.1f}%' for variant in ["natural", "joker"]]))
+    body = open(os.path.join(SRC, "taiwanese-validation-body.html"), encoding="utf-8").read()
+    body = body.replace("<!--VALIDATION_SUMMARY-->", "\n".join(summary))
+    for marker, key, index in [("<!--VALIDATION_BEST-->", "best_ev", 0), ("<!--VALIDATION_ALTERNATIVE-->", "shown_ev", 1)]:
+        breakdown = [row(label, [f'{reference[key][i]:+.2f}'] + [estimate(model["sets"][index]["components"][i]) for model in models]) for i, label in enumerate(["Top", "Middle", "Bottom", "Scoop", "Total"])]
+        body = body.replace(marker, "\n".join(breakdown))
+    template = open(os.path.join(SRC, "taiwanese-validation.template.html"), encoding="utf-8").read()
+    page = add_site_shell(template, "taiwanese").replace("<!--TAIWANESE_VALIDATION-->", body).replace('href="#tw-rules"', 'href="taiwanese.html#tw-rules"')
+    open(os.path.join(out_dir, "taiwanese-validation.html"), "w", encoding="utf-8").write(page)
+    for destination in [out_dir] + ([website_dir] if website_dir else []):
+        data_dir = os.path.join(destination, "taiwanese-data", "validation")
+        os.makedirs(data_dir, exist_ok=True)
+        for name in ["compare.cpp", "check.cpp", "README.md", "reference.json", "lookup.json"]:
+            shutil.copyfile(os.path.join(experiment, name), os.path.join(data_dir, name))
+        with open(os.path.join(data_dir, "results.json"), "w", encoding="utf-8") as stream:
+            json.dump({"reference": reference, "policies": lookup, "measurements": results}, stream, indent=2)
+            stream.write("\n")
+    if website_dir:
+        shutil.copyfile(os.path.join(SRC, "taiwanese-validation-website.php"), os.path.join(website_dir, "taiwanese-validation.php"))
+        open(os.path.join(website_dir, "taiwanese_validation_content.php"), "w", encoding="utf-8").write(body.replace('href="taiwanese.html"', 'href="taiwanese.php"'))
+
+
 def build_taiwanese(out_dir, website_dir=None):
+    build_taiwanese_validation(out_dir, website_dir)
     body = open(os.path.join(SRC, "taiwanese-body.html"), encoding="utf-8").read()
     page = open(os.path.join(SRC, "taiwanese.template.html"), encoding="utf-8").read()
     page = add_site_shell(page, "taiwanese").replace("<!--TAIWANESE_APP-->", body)
@@ -89,9 +128,14 @@ def build_taiwanese(out_dir, website_dir=None):
         placeholder = os.path.join(data_dir, "manifest.json")
         if not os.path.exists(placeholder):
             open(placeholder, "w", encoding="utf-8").write('{"format":"taiwanese-top4-v1","status":"not-installed"}\n')
+        joker_dir = os.path.join(data_dir, "joker")
+        os.makedirs(joker_dir, exist_ok=True)
+        joker_placeholder = os.path.join(joker_dir, "manifest.json")
+        if not os.path.exists(joker_placeholder):
+            open(joker_placeholder, "w", encoding="utf-8").write('{"format":"taiwanese-joker-top4-v1","status":"not-installed"}\n')
     if website_dir:
         shutil.copyfile(os.path.join(SRC, "taiwanese-website.php"), os.path.join(website_dir, "taiwanese.php"))
-        open(os.path.join(website_dir, "taiwanese_content.php"), "w", encoding="utf-8").write(body)
+        open(os.path.join(website_dir, "taiwanese_content.php"), "w", encoding="utf-8").write(body.replace('href="taiwanese-validation.html"', 'href="taiwanese-validation.php"'))
     print("Wrote Taiwanese trainer and browser worker assets")
 
 

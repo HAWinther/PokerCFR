@@ -1,4 +1,5 @@
 #include "TaiwaneseJokerResponse.h"
+#include "TaiwaneseJokerTop4.h"
 #include "TaiwaneseResidentSolver.h"
 #include <csignal>
 #include <iomanip>
@@ -130,6 +131,8 @@ int main(int argc, char **argv) {
         if (command == "help" || command == "--help") {
             std::cout << "cfr_taiwanese_joker benchmark [--samples 10000] [--threads 1] [--seed 42]\n"
                       << "cfr_taiwanese_joker info\n"
+                      << "cfr_taiwanese_joker export-top4 checkpoint.twres NEW-directory [--memory-mib 8192]\n"
+                      << "cfr_taiwanese_joker response-top4 strategy.bin hands selection holdout [--eval-seed 123] [--csv NEW.csv]\n"
                       << "cfr_taiwanese_joker train-new iterations NEW.twres [--memory-mib 8192] [--parallel "
                          "--threads 128] [--checkpoint-every 10000000] [--progress-every 100000] [--seconds "
                          "N] [--seed 42]\n"
@@ -174,11 +177,61 @@ int main(int argc, char **argv) {
             benchmark(size_t(samples), unsigned(threads), seed);
             return 0;
         }
+        if (command == "response-top4") {
+            if (argc < 6)
+                throw std::invalid_argument("response-top4 strategy.bin hands selection holdout [--eval-seed 123] [--csv NEW.csv]");
+            const auto hands = number(argv[3]), selection = number(argv[4]), holdout = number(argv[5]);
+            if (hands < 2 || selection < 2 || holdout < 2)
+                throw std::invalid_argument("Response counts must be at least two");
+            uint64_t seed = 123;
+            std::string csv;
+            for (int i = 6; i < argc; i++) {
+                const std::string flag = argv[i];
+                if (++i >= argc)
+                    throw std::invalid_argument("Missing compact response option");
+                if (flag == "--eval-seed")
+                    seed = number(argv[i]);
+                else if (flag == "--csv")
+                    csv = argv[i];
+                else
+                    throw std::invalid_argument("Unknown compact response option");
+            }
+            if (!seed || (!csv.empty() && std::filesystem::exists(csv)))
+                throw std::invalid_argument("Use a positive seed and a new response CSV");
+            const J::top4::Policy policy(argv[2]);
+            (void)J::wild_tables();
+            std::cout << "Compressed joker top-four policy; source_iterations " << policy.iterations()
+                      << " source_digest " << policy.digest() << std::endl;
+            std::ofstream out;
+            if (!csv.empty()) {
+                out.open(csv);
+                if (!out)
+                    throw std::runtime_error("Cannot create compact response CSV");
+                out << "index,canonical_id,selected_action,response_ev,policy_ev,gain,iterations,evaluation_seed,table_digest\n"
+                    << std::setprecision(17);
+            }
+            const auto result = J::evaluate_response(J::Game(), policy, hands, selection, holdout, seed,
+                [&](const ResponseObservation &o) {
+                    if (out.is_open()) {
+                        out << o.index << ',' << o.canonical_id << ',' << o.action << ',' << o.response_ev
+                            << ',' << o.policy_ev << ',' << o.gain << ',' << policy.iterations() << ','
+                            << seed << ',' << policy.digest() << '\n';
+                        if (!out)
+                            throw std::runtime_error("Compact response CSV write failed");
+                    }
+                    if (o.index % 25 == 0)
+                        std::cout << "evaluated_hands " << o.index + 1 << " / " << hands << std::endl;
+                });
+            std::cout << std::setprecision(10) << "gain " << result.gain << " SE " << result.standard_error
+                      << " approximate_95_margin " << 1.96 * result.standard_error
+                      << "\nMeasured response gain is a lower bound, not a convergence certificate.\n";
+            return 0;
+        }
         const bool fresh = command == "train-new", training = fresh || command == "train";
-        const bool response = command == "response";
-        if (!training && !response && command != "verify")
+        const bool response = command == "response", exporting = command == "export-top4";
+        if (!training && !response && !exporting && command != "verify")
             throw std::invalid_argument("Unknown joker command");
-        const int first_option = training ? 4 : response ? 6 : 3;
+        const int first_option = training || exporting ? 4 : response ? 6 : 3;
         if (argc < first_option)
             throw std::invalid_argument("Missing command arguments");
         const std::filesystem::path path = argv[training ? 3 : 2];
@@ -251,6 +304,13 @@ int main(int argc, char **argv) {
                             : std::make_unique<Solver>(game, path, size_t(mib) * 1024 * 1024, false, load);
         std::cout << "loaded_iterations " << solver->iterations() << " table_bytes " << solver->table_bytes()
                   << " initialization_seconds " << seconds(init) << std::endl;
+        if (exporting) {
+            J::top4::export_policy(*solver, argv[3], [](uint32_t done, uint32_t total) {
+                std::cout << "exported_rows " << done << " total " << total << std::endl;
+            });
+            std::cout << "Joker top-four export completed.\n";
+            return 0;
+        }
         if (!game.full_resolution())
             std::cout << "VALIDATION WINDOW: uniform policy outside selected rows." << std::endl;
         if (response) {

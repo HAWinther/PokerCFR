@@ -1,0 +1,32 @@
+{
+  "url": "https://studflopdraw.com/taiwanese",
+  "accessed": "2026-12-13",
+  "variant": "Standard",
+  "hand": "Kd 6c 6s 8c 7s 5d 4d",
+  "best": "Kd / 5d 4d / 8c 7s 6s 6c",
+  "shown": "Kd / 6c 6s / 8c 7s 5d 4d",
+  "components": [
+    "top",
+    "middle",
+    "bottom",
+    "scoop",
+    "total"
+  ],
+  "best_ev": [
+    0.07,
+    -1.51,
+    0.41,
+    -0.11,
+    -1.14
+  ],
+  "shown_ev": [
+    0.07,
+    -0.63,
+    -0.98,
+    -0.14,
+    -1.68
+  ],
+  "displayed_loss": 0.53,
+  "displayed_best_frequency": 1,
+  "note": "Published rounded Standard example only; no public sampling errors or opponent-policy file used."
+}

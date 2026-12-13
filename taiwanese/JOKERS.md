@@ -100,10 +100,27 @@ terminal utilities; a zero-iteration checkpoint round trip with cross-variant re
 serial restart of learned one-row fixtures; and a two-worker parallel resume smoke test.
 Only tiny validation fixtures learn during these tests, never a full-resolution strategy.
 
-**No full joker solve has been started.** Only tiny validation fixtures have run. A trained joker compact export and browser
-integration are subsequent deployment work; the existing natural-card website
-and strategy file are unchanged. Numerical convergence and actual training speed
-must be measured after the evaluator gate, not inferred from this benchmark.
+## Trained export and browser deployment
+
+A supplied full-resolution average strategy from **5,000,000,000 iterations** is
+installed in the local website's `taiwanese-data/joker/`. Source digest:
+`839384857592616064`; record CRC32: `f1ece86e`. The compact file is 56,852,912 bytes
+(54.22 MiB), with no unvisited rows and physical-weighted retained mass 93.8818%.
+Its two supplied 500-hero response probes report gains 0.0395791 +/- 0.0066194
+(seed 456) and 0.0419755 +/- 0.0059026 (seed 123), using approximate 95% margins.
+These remain measured-response lower bounds, not convergence certificates.
+
+The browser trainer now has Natural cards and Two jokers options. Each uses a
+separate file format and strategy, checked by rules, size, identity and CRC.
+Switching variants cancels pending grading, unloads the previous strategy and
+resets the score. Custom hands accept `J1` and `J2`. Jokers are visibly marked,
+boards remain natural-only, and both one- and two-opponent practice are supported.
+
+The browser uses exact category completion within each chosen five rather than
+the native lookup table. Tests compare 48 full native/browser action-pair payoff
+matrices, 900 native rank orderings, and independent exhaustive substitutions,
+including forbidden five of a kind and an omitted board card reused by a joker.
+See [format and installation](TOP4.md) for the full browser contract.
 
 ## Full-solve preparation
 

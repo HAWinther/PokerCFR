@@ -49,7 +49,8 @@ separate from the native resident tool.
 
 The [two-joker native variant](taiwanese/JOKERS.md) adds exact legal wildcard evaluation,
 private-only joker dealing, joker-aware indexing, and a separate native solver/evaluator
-CLI. Its evaluator is validated and benchmarked; joker training has not been started.
+CLI. Its trained top-four export is supported by the browser trainer through a
+Natural cards / Two jokers selector; see [deployment and validation](taiwanese/TOP4.md).
 The [plan](taiwanese/PLAN.md) records the validation and compute gates.
 For algorithms, performance numbers, design corrections and implementation advice, see the
 [detailed implementation guide](taiwanese/SOLVER_IMPLEMENTATION_GUIDE.md) and its

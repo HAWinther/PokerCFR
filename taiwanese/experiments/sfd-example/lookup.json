@@ -1,0 +1,14 @@
+{
+  "natural": {
+    "canonicalId": 1686708,
+    "bestAction": 14,
+    "bestFrequency": 0.9841269841269841,
+    "retainedMass": 0.9882352941176471
+  },
+  "joker": {
+    "canonicalId": 1686708,
+    "bestAction": 14,
+    "bestFrequency": 0.856,
+    "retainedMass": 0.9803921568627451
+  }
+}

@@ -18,7 +18,9 @@ if a[0]=='info': print('joker_hands 7106606 table_bytes 6140107584 actions 105 p
 elif a[0]=='benchmark':print('{"benchmark":"fixture-only"}')
 elif a[0]=='train-new':pathlib.Path(a[2]).write_text('script fixture, not a strategy')
 elif a[0]=='train':print('fixture resumed')
-elif a[0]=='response':pathlib.Path(a[a.index('--csv')+1]).write_text('fixture CSV\\n');print('gain 0 SE 0')
+elif a[0] in ('response','response-top4'):pathlib.Path(a[a.index('--csv')+1]).write_text('fixture CSV\\n');print('gain 0 SE 0')
+elif a[0]=='help':print('export-top4 response-top4')
+elif a[0]=='export-top4':pathlib.Path(a[2]).mkdir();(pathlib.Path(a[2])/'strategy.bin').write_text('fixture only')
 else:raise SystemExit(1)
 ''')
     solver.chmod(0o755)
@@ -55,4 +57,26 @@ else:raise SystemExit(1)
     assert calls[-1][:5] == ['response',str(checkpoint),'500','1000','2000']
     assert calls[-1][calls[-1].index('--eval-seed')+1] == '456'
     run('evaluate.sh', checkpoint, root/'evaluation folder', '456', ok=False)
+    # Exercise the build/export wrapper with fake tools; real compilation and binary
+    # export are independently checked by the top-four C++/CLI integration tests.
+    build = root / 'export build'
+    build.mkdir()
+    (build / 'cfr_taiwanese_joker').symlink_to(solver)
+    fakebin = root / 'fake bin'
+    fakebin.mkdir()
+    cmake = fakebin / 'cmake'
+    cmake.write_text('#!/usr/bin/env bash\nexit 0\n')
+    cmake.chmod(0o755)
+    env['PATH'] = str(fakebin) + os.pathsep + env['PATH']
+    env['BUILD_DIR'] = str(build)
+    export = root / 'export folder'
+    run('export-evaluate.sh', checkpoint, export)
+    assert checkpoint.read_bytes() == before
+    assert (export / 'response-456.csv').exists() and (export / 'response-123.csv').exists()
+    calls = [json.loads(line) for line in record.read_text().splitlines()]
+    assert calls[-3][:3] == ['export-top4',str(checkpoint),str(export)]
+    for call, seed in zip(calls[-2:], ['456','123']):
+        assert call[:5] == ['response-top4',str(export/'strategy.bin'),'500','1000','2000']
+        assert call[call.index('--eval-seed')+1] == seed
+    run('export-evaluate.sh', checkpoint, export, ok=False)
 print('Cluster script paths, full-model flags, resume guards and small-report evaluation checks passed.')

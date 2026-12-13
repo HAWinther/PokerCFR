@@ -77,7 +77,7 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
 .hc .lbl{position:absolute;inset:0;display:grid;place-items:center;font:inherit}
 .hc.sel,.rc.mine{outline:2px solid #0f766e;outline-offset:1px}
 @media(max-width:600px){.hgrid,.rgrid{gap:2px}.hc,.rc{font-size:9px}.hgrid .ax,.rgrid .rl{font-size:9px}}
-</style><link rel="stylesheet" href="taiwanese/trainer.css"><script src="taiwanese/core.js" defer></script><script src="taiwanese/app.js" defer></script></head><body><nav class="site-nav" aria-label="Main navigation">
+</style><link rel="stylesheet" href="taiwanese/trainer.css?v=3"><script src="taiwanese/core.js?v=3" defer></script><script src="taiwanese/app.js?v=4" defer></script></head><body><nav class="site-nav" aria-label="Main navigation">
   <div class="site-nav-inner">
     <a class="site-brand" href="index.html">Poker Tools</a>
     <div class="site-links">
@@ -103,12 +103,14 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
 <div class="site-banner" aria-label="Poker Tools">
   <div><strong>Poker Tools</strong><p>Razz tools and Taiwanese arrangement practice</p></div>
 </div>
-<main><section class="tw-app" id="taiwanese-trainer" data-worker="taiwanese/worker.js" data-manifest="taiwanese-data/manifest.json" aria-label="Taiwanese poker trainer">
+<main><section class="tw-app" id="taiwanese-trainer" data-worker="taiwanese/worker.js?v=3" data-manifest="taiwanese-data/manifest.json" data-joker-manifest="taiwanese-data/joker/manifest.json" aria-label="Taiwanese poker trainer">
   <header class="tw-intro">
     <h1>Taiwanese poker trainer</h1>
     <p>Split seven cards into a one-card top, two-card middle and four-card bottom. Choose your arrangement before the two boards are revealed.</p>
   </header>
   <section class="tw-panel tw-mode" aria-label="Strategy">
+    <label class="tw-variant-label" for="tw-variant">Cards <select id="tw-variant"><option value="natural">Natural cards</option><option value="joker">Two jokers</option></select></label>
+    <p id="tw-joker-note" class="tw-muted" hidden>J1 and J2 are wild cards, dealt only to players. Each joker becomes the best legal card within the selected five-card hand. Cards outside that five do not block it. Five of a kind is not allowed. For a custom hand, type J1 and J2.</p>
     <div><strong id="tw-mode">Demo: random opponent</strong><p id="tw-model-detail">No trained strategy is loaded. Demo feedback is against a random arrangement, not a GTO strategy.</p></div>
     <div class="tw-load-actions"><button id="tw-load-remote" disabled>Checking strategy availability…</button><label class="tw-file-label">Load local strategy<input id="tw-files" type="file" accept=".json,.bin" multiple></label></div>
     <p id="tw-load-status" class="tw-muted" role="status">The final strategy can be installed later without rebuilding the trainer.</p>
@@ -140,15 +142,23 @@ h3,.step-title,.gridhead h2,.rhead h3{font-family:var(--font-display);color:#0f1
   <section id="tw-feedback" class="tw-panel" hidden aria-label="Decision feedback">
     <h2>GTO solution</h2><button type="button" id="tw-verdict" class="tw-verdict" disabled></button>
     <div class="tw-muted">
-      <p><strong>Good enough:</strong> the estimates do not establish that your arrangement is a mistake. <strong>It may still be a poor arrangement.</strong> The search may have missed a better option, or the estimated difference may be too uncertain to distinguish. More samples can change the verdict.</p>
-      <p><strong>Mistake:</strong> the displayed alternative has a higher estimated EV, with an advantage larger than the approximate 95% Monte Carlo error margin. This is evidence of a mistake against the opponent model being used, rather than a mathematical proof.</p>
+      <p><strong>Good enough:</strong> estimated EV loss is 0.2 points or less. <strong>This does not guarantee a good arrangement.</strong> The opponent model and EV search remain approximate.</p>
+      <p><strong>Mistake:</strong> estimated EV loss is greater than 0.2 points. Error margins are displayed for context and do not affect the verdict.</p>
     </div>
     <div id="tw-ev" class="tw-ev-grid"></div><div id="tw-comparison"></div>
     <p class="tw-muted">The GTO arrangement shown is estimated against the loaded opponent model, using one sample to search and fresh deals to check. Demo mode uses random opponents. Error bars are approximate 95% Monte Carlo intervals for sampling uncertainty; they do not bound strategy approximation or search error. Close results need more samples; strategy frequency alone does not make a decision a mistake.</p>
     <div id="tw-suggestions" hidden><h3>Trained strategy suggestions</h3><p id="tw-retained" class="tw-muted"></p><div id="tw-suggestion-list" class="tw-suggestion-list"></div></div>
+    <details id="tw-all-sets" class="tw-all-sets">
+      <summary>All 105 sets and EVs</summary>
+      <p class="tw-muted">Ranked by estimated EV on fresh holdout deals. ± shows an approximate 95% Monte Carlo margin. Δ compares each set with the independently searched GTO set; close ranks are uncertain and the search can miss a better set. Frequencies are per arrangement in the compressed strategy; 0% can mean a set was omitted during compression. Demo mode has no trained frequencies.</p>
+      <div class="tw-sets-scroll" tabindex="0" role="region" aria-label="All 105 arrangements and their estimated values">
+        <table class="tw-sets-table"><thead><tr><th scope="col">#</th><th scope="col">Set · top / middle / bottom</th><th scope="col">Frequency</th><th scope="col">EV</th><th scope="col">Δ vs GTO set</th></tr></thead><tbody id="tw-all-sets-body"></tbody></table>
+      </div>
+    </details>
   </section>
   <p id="tw-error" class="tw-error" role="alert" hidden></p>
-  <details id="tw-rules" class="tw-panel tw-rules"><summary>Rules and what the trainer measures</summary><p>On each board, the top uses the best five cards from its one card plus the board; the middle uses the best five from two cards plus the board. The bottom is Omaha: exactly two of its four cards and three board cards. There is no row-order or foul restriction in this model.</p><p>Top, middle and bottom score 1, 2 and 3 points on each board. Tied rows score zero. Winning all six rows adds an eight-point scoop; losing all six loses eight more. Both boards use the same arrangement. With two opponents, each pair is scored separately, including scoops, and your two scores are added. Each opponent uses the same private-hand policy. Because scores add pairwise and no other cards are exposed before setting, a symmetric heads-up equilibrium also gives a multiway equilibrium. Hidden card-removal correlations affect joint outcomes, not the pairwise expected values. The trained and compressed strategy remains approximate; possible errors in total points can add across opponents. Jokers and betting are not included.</p><p>The trained mode uses a top-four approximation to an average strategy. Suit-equivalent arrangements share their group probability. Feedback estimates the value of all 105 arrangements against this compressed opponent, not against a certified equilibrium. Realised showdown points and decision quality are separate.</p><p>Calculations run on your device, in a background worker. A complete strategy download is about 46 MiB; demo mode needs no strategy download.</p></details>
+  <details id="tw-rules" class="tw-panel tw-rules"><summary>Rules and what the trainer measures</summary><p>On each board, the top uses the best five cards from its one card plus the board; the middle uses the best five from two cards plus the board. The bottom is Omaha: exactly two of its four cards and three board cards. There is no row-order or foul restriction in this model.</p><p>Top, middle and bottom score 1, 2 and 3 points on each board. Tied rows score zero. Winning all six rows adds an eight-point scoop; losing all six loses eight more. Both boards use the same arrangement. With two opponents, each pair is scored separately, including scoops, and your two scores are added. Each opponent uses the same private-hand policy. Because scores add pairwise and no other cards are exposed before setting, a symmetric heads-up equilibrium also gives a multiway equilibrium. Hidden card-removal correlations affect joint outcomes, not the pairwise expected values. The trained and compressed strategy remains approximate; possible errors in total points can add across opponents. Betting is not included. In the two-joker variant, the private deck has 54 cards; both boards use only natural cards. Each joker can represent any natural card absent from the selected five-card hand, independently of other rows or the other board. Only normal poker rankings are allowed.</p><p>The trained mode uses a top-four approximation to an average strategy. <span id="tw-suggestion-symmetry">Suit-equivalent arrangements share their group probability.</span> Feedback estimates the value of all 105 arrangements against this compressed opponent, not against a certified equilibrium. Realised showdown points and decision quality are separate.</p><p>Calculations run on your device, in a background worker. A complete strategy download is about 46 MiB for natural cards or 54 MiB for two jokers; demo mode needs no strategy download.</p></details>
+  <p class="tw-muted">Check the <a href="taiwanese-validation.html">Stud Flop Draw example comparison and validation results</a>.</p>
   <noscript>This trainer needs JavaScript.</noscript>
 </section>
 </main><footer class="site-footer">

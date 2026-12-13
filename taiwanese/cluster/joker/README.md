@@ -88,4 +88,45 @@ cluster storage or checkpoint transfer is assumed.
 
 `RUN_BENCHMARK=0` skips a benchmark already completed on that node. Sampling settings
 can be overridden with `RESPONSE_HANDS`, `SELECTION_DEALS`, and `HOLDOUT_DEALS`.
-Trained joker compact export/browser integration follows after a strategy is available.
+
+## Export the top four and evaluate the exported strategy
+
+Install the current source package first. The original training package did not include
+these commands. Run from its PokerCFR directory:
+
+```bash
+bash taiwanese/cluster/joker/export-evaluate.sh /absolute/path/joker.twres export-joker
+```
+
+This script builds a separate `build-joker-top4` executable from that exact source,
+checks that both commands exist, then exports and evaluates seeds 456 and 123.
+It does not train or modify the checkpoint. The export directory must be new.
+Default evaluation is 500 hero hands, 1,000 selection deals and 2,000 independent
+holdout deals per hero, matching the full-policy evaluation script. The same
+`RESPONSE_HANDS`, `SELECTION_DEALS`, `HOLDOUT_DEALS`, `MEMORY_MIB`, `BUILD_DIR`
+and `BUILD_JOBS` overrides apply. There is no automatic iteration choice based on gain.
+
+Equivalent commands after building:
+
+```bash
+./build-joker-top4/cfr_taiwanese_joker export-top4 joker.twres export-joker
+./build-joker-top4/cfr_taiwanese_joker response-top4 export-joker/strategy.bin 500 1000 2000 --eval-seed 456 --csv export-joker/response-456.csv
+./build-joker-top4/cfr_taiwanese_joker response-top4 export-joker/strategy.bin 500 1000 2000 --eval-seed 123 --csv export-joker/response-123.csv
+```
+
+The full compact file is 56,852,912 bytes (54.22 MiB). Four entries represent
+arrangement orbit groups, preserving suit symmetry and interchangeability of the
+two jokers. Byte weights retain the original group's mass before normalization.
+The manifest reports physical-hand-weighted retained mass and L1 error, and records
+the source iteration count and checkpoint digest. The format is
+`taiwanese-joker-top4-v1`, magic `TWJTOPv1`; natural-card tools reject it and vice versa.
+Boards remain natural-only and jokers use `legal-final-five-v1` rules.
+
+Compact response probes evaluate the exported policy on both seats, with independent
+selection and holdout samples; gains remain lower bounds, not certificates. Compare
+the compact probe with the full-policy probe at identical settings. At a measured
+full-policy gain near 0.07, exporting is useful for checking the compression cost;
+it does not establish convergence. The browser trainer supports this format through its Two jokers selector. Install
+the binary and manifest in `taiwanese-data/joker/`. Natural and joker formats are
+validated separately; switching variants unloads the previous strategy and resets
+the running score.

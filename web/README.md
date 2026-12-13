@@ -90,7 +90,6 @@ links between the overview, trainer, hand explorer and third-street charts, with
 ## Taiwanese prototype
 
 `web/taiwanese.html` and `web/taiwanese/` provide the experimental 1/2/4 two-board trainer.
-It begins in clearly labelled random-opponent demo mode. A final trained top-four export
-can be installed into `web/taiwanese-data/` later. See
+Choose natural cards or two jokers. Each variant begins in clearly labelled random-opponent demo mode until its trained top-four export is loaded. Install natural data in `web/taiwanese-data/` and joker data in `web/taiwanese-data/joker/`; generated placeholders preserve existing exports. The two-joker variant keeps boards natural-only, uses normal poker rankings and accepts `J1`/`J2` in custom hands. See
 [format, export and installation instructions](../taiwanese/TOP4.md). This page uses
 separate worker/assets and needs HTTP(S), unlike the self-contained Razz pages.

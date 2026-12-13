@@ -16,3 +16,6 @@ __pycache__/
 /taiwanese/export-*/
 /web/taiwanese-data/strategy.bin
 /web/taiwanese-data/manifest.json
+
+/web/taiwanese-data/joker/strategy.bin
+/web/taiwanese-data/joker/manifest.json
