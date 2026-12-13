@@ -10,7 +10,7 @@
   </section>
   <div class="tw-controls"><label>Practice a hand<input id="tw-custom" type="text" placeholder="As Ah 2s 2h 3s 3h Kd" autocomplete="off" spellcheck="false"></label><button id="tw-use" class="tw-secondary">Use hand</button></div>
   <section class="tw-panel tw-play-area" aria-label="Your arrangement and table">
-    <div class="tw-table-toolbar"><h2>The table</h2><button id="tw-add-opponent" class="tw-secondary">+ Add opponent</button><span id="tw-seat-count" class="tw-muted"></span></div>
+    <div class="tw-table-toolbar"><h2>The table</h2><button id="tw-clear" type="button" class="tw-secondary" title="Clear the arrangement and keep your seven cards">Clear</button><button id="tw-add-opponent" class="tw-secondary">+ Add opponent</button><span id="tw-seat-count" class="tw-muted"></span></div>
     <p id="tw-multiway-note" class="tw-muted" hidden>Three-player practice: scores, including scoop bonuses, are added separately against each opponent. Under these rules, a heads-up equilibrium also applies multiway. The trained strategy remains approximate.</p>
     <div class="tw-table" aria-label="Poker table">
       <div id="tw-opponent-seats" class="tw-opponent-seats"></div>
