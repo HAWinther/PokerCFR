@@ -1,4 +1,4 @@
-<section class="tw-app" id="taiwanese-trainer" data-worker="taiwanese/worker.js?v=3" data-manifest="taiwanese-data/manifest.json" data-joker-manifest="taiwanese-data/joker/manifest.json" aria-label="Taiwanese poker trainer">
+<section class="tw-app" id="taiwanese-trainer" data-worker="taiwanese/worker.js?v=5" data-manifest="taiwanese-data/manifest.json" data-joker-manifest="taiwanese-data/joker/manifest.json" aria-label="Taiwanese poker trainer">
   <header class="tw-intro">
     <h1>Taiwanese poker trainer</h1>
     <p>Split seven cards into a one-card top, two-card middle and four-card bottom. Choose your arrangement before the two boards are revealed.</p>
@@ -41,11 +41,11 @@
       <p><strong>Mistake:</strong> estimated EV loss is greater than 0.2 points. Error margins are displayed for context and do not affect the verdict.</p>
     </div>
     <div id="tw-ev" class="tw-ev-grid"></div><div id="tw-comparison"></div>
-    <p class="tw-muted">The GTO arrangement shown is estimated against the loaded opponent model, using one sample to search and fresh deals to check. Demo mode uses random opponents. Error bars are approximate 95% Monte Carlo intervals for sampling uncertainty; they do not bound strategy approximation or search error. Close results need more samples; strategy frequency alone does not make a decision a mistake.</p>
+    <p class="tw-muted">The GTO arrangement shown is the highest estimated EV in the 105-set table, against the loaded opponent model. Demo mode uses random opponents. Selecting the highest estimate can overstate its value. Error bars show approximate Monte Carlo sampling uncertainty and do not account for this selection effect or strategy approximation. Close results need more samples; strategy frequency alone does not make a decision a mistake.</p>
     <div id="tw-suggestions" hidden><h3>Trained strategy suggestions</h3><p id="tw-retained" class="tw-muted"></p><div id="tw-suggestion-list" class="tw-suggestion-list"></div></div>
     <details id="tw-all-sets" class="tw-all-sets">
       <summary>All 105 sets and EVs</summary>
-      <p class="tw-muted">Ranked by estimated EV on fresh holdout deals. ± shows an approximate 95% Monte Carlo margin. Δ compares each set with the independently searched GTO set; close ranks are uncertain and the search can miss a better set. Frequencies are per arrangement in the compressed strategy; 0% can mean a set was omitted during compression. Demo mode has no trained frequencies.</p>
+      <p class="tw-muted">Ranked by estimated EV on fresh evaluation deals. ± shows an approximate 95% Monte Carlo margin. Δ compares each set with the top-ranked GTO set shown above. Close ranks are uncertain; choosing the highest estimate can overstate its value, and the margins do not adjust for that selection. Frequencies are per arrangement in the compressed strategy; 0% can mean a set was omitted during compression. Demo mode has no trained frequencies.</p>
       <div class="tw-sets-scroll" tabindex="0" role="region" aria-label="All 105 arrangements and their estimated values">
         <table class="tw-sets-table"><thead><tr><th scope="col">#</th><th scope="col">Set · top / middle / bottom</th><th scope="col">Frequency</th><th scope="col">EV</th><th scope="col">Δ vs GTO set</th></tr></thead><tbody id="tw-all-sets-body"></tbody></table>
       </div>

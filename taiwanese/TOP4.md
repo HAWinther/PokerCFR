@@ -108,9 +108,11 @@ adds eight. There is no foul constraint or betting. Natural-card mode uses 52 ca
 
 The worker samples physical cards with hero blockers and chooses the opponent's one
 arrangement from its private hand only. Both boards use that arrangement. A selection
-batch compares all 105 hero arrangements. A separate holdout batch estimates the paired
-EV advantage of the selected comparison over the user's choice and its approximate 95%
-interval. Thus a suggestion's frequency does not itself grade the user's decision.
+batch compares all 105 hero arrangements. A fresh estimation batch evaluates all 105 sets. The displayed comparison is the
+highest mean in that batch, with action-ID tie breaks matching the table. Cached
+per-deal values supply the paired error margin against that displayed set. Because
+the winner is selected from the same estimates, its value can be optimistic and
+the pointwise error bars do not provide post-selection 95% coverage. Thus a suggestion's frequency does not itself grade the user's decision.
 An estimated EV loss strictly greater than 0.2 points is labelled Mistake, regardless of its error margin. Loss at or below 0.2 is Good enough; matching the searched arrangement retains the best-solution label. Error margins remain visible for context. One realised showdown
 is shown separately and is not used as an EV sample or decision-quality score.
 
@@ -132,7 +134,7 @@ A normal full website build includes this page and updates all navigation. The w
 and assets are separate files; preview through an HTTP server. Tests cover C++/browser
 hand IDs and input mappings, all 24 suit relabelings, independent chosen-set showdown
 oracles, normalization/CRC/version validation, a full-size synthetic payload, worker
-cancellation and independent holdout sampling. Joker tests additionally compare 48 complete 105-by-105 payoff matrices (529,200 action pairs), 900 native five-card rankings, 160 exhaustive substitution cases, and variant switching in the worker. A synthetic full export is used only for
+cancellation and fresh evaluation sampling. Joker tests additionally compare 48 complete 105-by-105 payoff matrices (529,200 action pairs), 900 native five-card rankings, 160 exhaustive substitution cases, and variant switching in the worker. A synthetic full export is used only for
 validation outside the served website and must never be presented as a trained strategy.
 
 ## Table layout and extra opponent
@@ -171,11 +173,12 @@ manifest separately when deploying the trainer.
 ## All 105 sets and the validation page
 
 After grading, **All 105 sets and EVs** expands a scrollable table sorted by fresh
-holdout EV. Every physical arrangement has an EV, an approximate 95% Monte Carlo
-margin, and a paired difference from the comparison selected independently on the
-selection batch. The chosen arrangement and comparison are labelled. Holdout ranks
-can differ from selection ranks, and close ranks are uncertain; sorting does not
-turn the highest noisy estimate into an independently validated optimum.
+evaluation EV. Every physical arrangement has an EV, an approximate 95% Monte Carlo
+margin, and a paired difference from the top-ranked set in that same table. The chosen
+arrangement and displayed comparison are labelled. The comparison EV is never
+lower than the chosen EV, including when the initial search preferred a different
+set. Close ranks remain uncertain; selecting the maximum can bias its estimate
+upwards, and the error bars do not adjust for this selection.
 
 Frequency is the per-arrangement probability in the loaded compressed policy after
 symmetry expansion. A displayed zero can mean an action was discarded by compression.

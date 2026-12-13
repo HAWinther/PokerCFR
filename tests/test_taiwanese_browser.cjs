@@ -4,6 +4,7 @@ const T=require(process.argv[2]),data=JSON.parse(fs.readFileSync(process.argv[3]
 function verifyAllSets(result,trained=false){
  assert.equal(result.allSets.length,105);assert.equal(new Set(result.allSets.map(s=>s.action)).size,105);
  const reference=result.allSets.find(s=>s.action===result.best),chosen=result.allSets.find(s=>s.action===result.action);
+ const ranked=result.allSets.slice().sort((a,b)=>b.ev-a.ev||a.action-b.action);assert.equal(ranked[0].action,result.best);assert(result.comparisonEV>=result.chosenEV);assert(result.improvement>=0);
  assert(Math.abs(reference.ev-result.comparisonEV)<1e-10);assert(Math.abs(chosen.ev-result.chosenEV)<1e-10);assert(Math.abs(chosen.delta+result.improvement)<1e-10);assert(Math.abs(chosen.deltaMargin-result.margin)<1e-10);
  assert.equal(reference.delta,0);assert.equal(reference.deltaMargin,0);
  for(const set of result.allSets){assert(Number.isFinite(set.ev)&&Number.isFinite(set.margin)&&Number.isFinite(set.deltaMargin));assert(set.margin>=0&&set.deltaMargin>=0);assert(Math.abs(set.ev)<=20*(result.opponentCount??1));assert(Math.abs(set.delta-(set.ev-reference.ev))<1e-10);if(!trained)assert.equal(set.frequency,null);}
