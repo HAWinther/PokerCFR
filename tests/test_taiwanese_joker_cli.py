@@ -33,4 +33,11 @@ with tempfile.TemporaryDirectory(prefix='joker-cli-') as folder:
     run('train-new', '1', str(checkpoint), '--threads', '2', ok=False)
     assert not checkpoint.exists()
     assert list(pathlib.Path(folder).iterdir()) == [], 'Invalid commands wrote files'
-print('Joker CLI and parallel evaluator checks passed; no training run.')
+    text = run('train-new', '8', str(checkpoint), '--rows', '8', '--progress-every', '2', '--checkpoint-every', '3')
+    assert 'additional_iterations_completed 8' in text
+    assert text.count('Checkpoint saved;') == 3
+    run('verify', str(checkpoint), '--rows', '8')
+    text = run('train', '5', str(checkpoint), '--rows', '8', '--progress-every', '2')
+    assert 'loaded_iterations 8' in text and 'iterations 13 ' in text
+    run('train-new', '1', str(checkpoint), '--rows', '8', ok=False)
+print('Joker CLI checks passed; tiny validation windows only.')

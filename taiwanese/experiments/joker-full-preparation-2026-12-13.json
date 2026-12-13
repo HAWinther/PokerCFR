@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-13",
+  "purpose": "Prepare the full-resolution joker solve; no production run launched",
+  "canonical_rows": 7106606,
+  "table_bytes": 6140107584,
+  "cluster_model": "One shared-memory node; up to 128 std::thread workers; no MPI",
+  "recommended_process_reservation_gib": 32,
+  "first_stage_iterations": 1000000000,
+  "checkpoint_every": 10000000,
+  "script_progress_every": 1000000,
+  "response_defaults": {
+    "hands": 500,
+    "selection": 1000,
+    "holdout": 2000,
+    "seeds": [
+      456,
+      123
+    ]
+  },
+  "validation": {
+    "learned_one_row_serial_restart": "120 uninterrupted iterations equals 47 + checkpoint + 73, byte-for-byte row and RNG/digest",
+    "parallel_one_row_fixture": "80 iterations, checkpoint, resume 20 with 2 workers; verify rows/counters; serial resume rejected",
+    "cli_small_window": "8 iterations with independent 2-progress / 3-checkpoint cadence; resume 5; verify total 13",
+    "script_orchestration": "Fake solver verifies full-model flags, paths with spaces, existing/new/missing resume guards, fixed strong response settings and small reports",
+    "asan_ubsan_fixture_passed": true,
+    "gcc15_cli_checks_passed": true
+  },
+  "production_solve_started": false,
+  "job_submitted": false,
+  "trained_joker_checkpoint_created": false,
+  "existing_website_and_natural_strategy_changed": false
+}

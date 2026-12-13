@@ -96,10 +96,19 @@ cards and outside-card independence; different optimal substitutions on the two
 boards; ties/scoops through shared scoring; physical dealing probabilities; dense
 index boundaries/round trips; all 24 suit permutations and all 7! input permutations
 on symmetry cases; joker identity exchange; nonuniform canonical policies against
-terminal utilities; and a zero-iteration checkpoint round trip with cross-variant
-rejection. No joker learning is needed to run these tests.
+terminal utilities; a zero-iteration checkpoint round trip with cross-variant rejection; exact byte-for-byte
+serial restart of learned one-row fixtures; and a two-worker parallel resume smoke test.
+Only tiny validation fixtures learn during these tests, never a full-resolution strategy.
 
-**No joker training has been started.** A trained joker compact export and browser
+**No full joker solve has been started.** Only tiny validation fixtures have run. A trained joker compact export and browser
 integration are subsequent deployment work; the existing natural-card website
 and strategy file are unchanged. Numerical convergence and actual training speed
 must be measured after the evaluator gate, not inferred from this benchmark.
+
+## Full-solve preparation
+
+The complete single-node workflow is in [cluster/joker/README.md](cluster/joker/README.md),
+including build/checks, a cluster evaluator benchmark, explicit fresh/resume commands,
+strong response evaluation with small transferable reports, and an unsubmitted Slurm
+template. Progress reporting is independent of checkpoint saves. The suggested first
+stage is one billion iterations, followed by evaluations with seeds 456 and 123.

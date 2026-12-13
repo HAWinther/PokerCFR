@@ -131,7 +131,8 @@ int main(int argc, char **argv) {
             std::cout << "cfr_taiwanese_joker benchmark [--samples 10000] [--threads 1] [--seed 42]\n"
                       << "cfr_taiwanese_joker info\n"
                       << "cfr_taiwanese_joker train-new iterations NEW.twres [--memory-mib 8192] [--parallel "
-                         "--threads 128] [--checkpoint-every 100000] [--seconds N] [--seed 42]\n"
+                         "--threads 128] [--checkpoint-every 10000000] [--progress-every 100000] [--seconds "
+                         "N] [--seed 42]\n"
                       << "cfr_taiwanese_joker train additional_iterations checkpoint.twres [same training "
                          "options]\n"
                       << "cfr_taiwanese_joker verify checkpoint.twres [--memory-mib 8192]\n"
@@ -181,8 +182,8 @@ int main(int argc, char **argv) {
         if (argc < first_option)
             throw std::invalid_argument("Missing command arguments");
         const std::filesystem::path path = argv[training ? 3 : 2];
-        uint64_t mib = 8192, threads = 1, seed = response ? 123 : 42, every = 100000, limit = 0,
-                 rows = J::Indexer::HANDS, first = 0;
+        uint64_t mib = 8192, threads = 1, seed = response ? 123 : 42, every = 10000000, progress = 100000,
+                 limit = 0, rows = J::Indexer::HANDS, first = 0;
         bool parallel = false;
         std::string csv;
         for (int i = first_option; i < argc; i++) {
@@ -210,6 +211,8 @@ int main(int argc, char **argv) {
                 threads = n;
             else if (flag == "--checkpoint-every" && training)
                 every = n;
+            else if (flag == "--progress-every" && training)
+                progress = n;
             else if (flag == "--seconds" && training)
                 limit = n;
             else if (flag == "--seed" && fresh)
@@ -218,8 +221,8 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("Unknown joker option");
         }
         if (!mib || mib > SIZE_MAX / (1024 * 1024) || threads < 1 || threads > 128 ||
-            (!parallel && threads != 1) || !every || !seed || first >= J::Indexer::HANDS ||
-            rows > J::Indexer::HANDS)
+            (!parallel && threads != 1) || !every || !progress || !seed || !rows ||
+            first >= J::Indexer::HANDS || rows > J::Indexer::HANDS - first)
             throw std::invalid_argument("Invalid joker configuration");
         const uint64_t n = training ? number(argv[2]) : 0;
         if (training && (!n || n > INT64_MAX))
@@ -291,17 +294,40 @@ int main(int argc, char **argv) {
         uint64_t done = 0;
         std::cout << "Starting " << (parallel ? "experimental-parallel" : "serial") << " joker training with "
                   << threads << " workers." << std::endl;
+        double compute_seconds = 0, checkpoint_seconds = 0;
+        uint64_t since_checkpoint = 0;
         while (done < n && !interrupted && (!limit || seconds(start) < limit)) {
-            const auto count =
-                solver->iterate(int64_t(std::min(every, n - done)), unsigned(threads), parallel,
-                                [&] { return interrupted || (limit && seconds(start) >= limit); });
+            const auto compute_start = Clock::now();
+            const auto count = solver->iterate(
+                int64_t(std::min({progress, every - since_checkpoint, n - done})), unsigned(threads),
+                parallel, [&] { return interrupted || (limit && seconds(start) >= limit); });
+            compute_seconds += seconds(compute_start);
             done += uint64_t(count);
-            solver->save(path);
+            since_checkpoint += uint64_t(count);
             std::cout << "iterations " << solver->iterations() << " additional_completed " << done
-                      << " elapsed_seconds " << seconds(start) << std::endl;
+                      << " compute_seconds " << compute_seconds << " iterations_per_second "
+                      << (compute_seconds > 0 ? done / compute_seconds : 0) << std::endl;
+            if (since_checkpoint >= every || done == n || interrupted || !count ||
+                (limit && seconds(start) >= limit)) {
+                const auto save_start = Clock::now();
+                solver->save(path);
+                checkpoint_seconds += seconds(save_start);
+                since_checkpoint = 0;
+                std::cout << "Checkpoint saved; checkpoint_seconds " << checkpoint_seconds
+                          << " elapsed_seconds " << seconds(start) << std::endl;
+            }
             if (!count)
                 break;
         }
+        // A stop signal may arrive between the last progress print and the loop condition.
+        if (since_checkpoint || (fresh && done == 0)) {
+            const auto save_start = Clock::now();
+            solver->save(path);
+            checkpoint_seconds += seconds(save_start);
+        }
+        std::cout << "additional_iterations_completed " << done << " compute_seconds " << compute_seconds
+                  << " checkpoint_seconds " << checkpoint_seconds << " elapsed_seconds " << seconds(start)
+                  << std::endl;
         return 0;
     } catch (const std::exception &e) {
         std::cerr << "Error: " << e.what() << '\n';

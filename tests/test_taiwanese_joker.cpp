@@ -45,6 +45,20 @@ static uint32_t burnside(int cards) {
     check(total % 24 == 0, "Burnside integrality");
     return uint32_t(total / 24);
 }
+// A single active hand exercises real joker updates without a full table or production solve.
+class FixtureGame : public J::Game {
+  public:
+    static J::Hand fixed() { return {52, 53, 0, 13, 26, 1, 14}; }
+    FixtureGame() : J::Game(1, J::canonicalise(fixed()).index) {}
+    std::string name() const { return "joker-native-restart-fixture-v1"; }
+    State deal(std::mt19937_64 &rng) const {
+        const auto hero = fixed();
+        auto d = J::random_deal(rng, &hero);
+        if (rng() & 1)
+            std::swap(d.hands[0], d.hands[1]);
+        return prepare(d);
+    }
+};
 int main() {
     try {
         std::mt19937_64 rng(456);
@@ -266,13 +280,47 @@ int main() {
                 SharedCanonicalGame wrong(8);
                 resident::Solver<SharedCanonicalGame> bad(wrong, path, 1024 * 1024, false);
             });
+            const FixtureGame fixture;
+            using FixtureSolver = resident::Solver<FixtureGame>;
+            FixtureSolver continuous(fixture, 1024 * 1024, 71), split(fixture, 1024 * 1024, 71);
+            continuous.iterate(120, 1, false);
+            split.iterate(47, 1, false);
+            const auto learned = std::filesystem::path(directory) / "fixture.twres";
+            split.save(learned);
+            FixtureSolver resumed(fixture, learned, 1024 * 1024, false);
+            resumed.iterate(73, 1, false);
+            resumed.verify();
+            const auto a = continuous.raw_row(0), b = resumed.raw_row(0);
+            check(a.updates > 0 && a.averaged > 0, "Fixture must exercise real regret and average updates");
+            check(std::memcmp(&a, &b, sizeof(a)) == 0, "Learned joker serial restart row mismatch");
+            check(continuous.state().rng == resumed.state().rng &&
+                      continuous.state().digest == resumed.state().digest && resumed.iterations() == 120,
+                  "Learned joker restart metadata mismatch");
+            const auto sample = fixture.deal(rng);
+            std::array<double, ACTIONS> policy{};
+            resumed.average_strategy(0, ACTIONS, policy.data());
+            const auto projected =
+                sample.data->canonical[sample.data->canonical[0].index == fixture.first_id() ? 0 : 1].project(
+                    policy);
+            for (int action = 0; action < ACTIONS; action++)
+                check(std::abs(policy[action] - projected[action]) < 1e-12, "Learned joker policy symmetry");
+            FixtureSolver parallel(fixture, 1024 * 1024, 72);
+            parallel.iterate(80, 2, true);
+            parallel.verify();
+            check(parallel.raw_row(0).updates > 0, "Parallel fixture must update real joker row");
+            const auto parallel_path = std::filesystem::path(directory) / "parallel.twres";
+            parallel.save(parallel_path);
+            FixtureSolver resumed_parallel(fixture, parallel_path, 1024 * 1024, false);
+            rejects([&] { resumed_parallel.iterate(1, 1, false); });
+            resumed_parallel.iterate(20, 2, true);
+            resumed_parallel.verify();
             std::filesystem::remove_all(directory);
         } catch (...) {
             std::filesystem::remove_all(directory);
             throw;
         }
         std::cout << "Joker evaluator/oracle, canonical symmetry, dealing, scoring, game adapter and "
-                     "zero-iteration checkpoint checks passed. No training run.\n";
+                     "checkpoint/restart checks passed. Tiny fixtures only; no full solve.\n";
         return 0;
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
