@@ -691,3 +691,11 @@ and supports 1-128 workers with coherent row snapshots. It imports existing disk
 and has an exact serial continuation reference; asynchronous multiworker learning needs
 full-model validation on the target hardware. See [CLUSTER.md](CLUSTER.md) for build,
 import, scaling scripts, checkpoint semantics and current validation boundaries.
+
+## Two-joker native variant
+
+See [JOKERS.md](JOKERS.md) for the confirmed rules, evaluator validation, benchmark
+results and the `cfr_taiwanese_joker` tool. Jokers are private-only and optimize within
+each chosen legal final five. The native variant has separate indexing/checkpoint
+identity and reuses the resident CFR backend. No joker training has been started;
+the deployed browser strategy remains the natural-card version.

@@ -1,0 +1,41 @@
+{
+  "samples": 30000,
+  "threads": 1,
+  "seed": 456,
+  "table_initialization_seconds": 0.213171749,
+  "table_bytes": 2342600,
+  "timing": "median of 3 warmed passes; generated deals excluded; no CFR training",
+  "native_parts_per_second": 163005.7885,
+  "native_full_deals_per_second": 16968.03628,
+  "cases": [
+    {
+      "name": "zero_jokers",
+      "parts_per_second": 167522.1146,
+      "parts_slowdown_vs_native": 0.9730404183,
+      "full_deals_per_second": 16898.87702,
+      "full_slowdown_vs_native": 1.004092536
+    },
+    {
+      "name": "one_joker_in_hero",
+      "parts_per_second": 94196.77856,
+      "parts_slowdown_vs_native": 1.730481562,
+      "full_deals_per_second": 13983.79236,
+      "full_slowdown_vs_native": 1.213407339
+    },
+    {
+      "name": "two_jokers_in_hero",
+      "parts_per_second": 77151.29084,
+      "parts_slowdown_vs_native": 2.112807015,
+      "full_deals_per_second": 12653.90536,
+      "full_slowdown_vs_native": 1.340932763
+    },
+    {
+      "name": "physical_54_card_mix",
+      "parts_per_second": 116427.9174,
+      "parts_slowdown_vs_native": 1.400057581,
+      "full_deals_per_second": 15136.40169,
+      "full_slowdown_vs_native": 1.121008587
+    }
+  ],
+  "checksum": "8487789892313972511"
+}

@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-13",
+  "cpu": "Intel Core i7-8850H @ 2.60GHz, 6 physical / 12 logical cores",
+  "compiler": "AppleClang 16, Release (-O3 -DNDEBUG), -Wall -Wextra -Werror",
+  "host": "macOS-14.7.6-x86_64-i386-64bit",
+  "commands": [
+    "./build-taiwanese/cfr_taiwanese_joker benchmark --samples 30000 --threads 1 --seed 456",
+    "./build-taiwanese/cfr_taiwanese_joker benchmark --samples 30000 --threads 4 --seed 456"
+  ],
+  "samples_per_case": 30000,
+  "timing": "Median of three warmed passes; input generation excluded; initialization reported separately. 1- and 4-thread runs were sequential.",
+  "canonical_hands": 7106606,
+  "physical_hands": 177100560,
+  "resident_table_bytes": 6140107584,
+  "completion_table_bytes": 2342600,
+  "scope": "Evaluator plus two-player/two-board payoff matrix; excludes CFR updates, canonicalization, checkpoint I/O and convergence. Not a training throughput forecast.",
+  "joker_training_started": false,
+  "browser_strategy": "Existing natural-card strategy unchanged; no joker compact export or browser model deployed.",
+  "source_sha256": {
+    "taiwanese/TaiwaneseJoker.h": "a75c266b150aa1c6d884d44980c2b75a2046b8bfefcdd2270a4d41a86f902d33",
+    "tools/cfr_taiwanese_joker.cpp": "17610e488eed78ae26e7f218944cad6c2e0d25c573f81c8883cecde11b223258"
+  },
+  "validation": {
+    "taiwanese_regression_suites_passed": 14,
+    "joker_evaluator_and_index_passed": true,
+    "asan_ubsan_passed": true,
+    "strict_appleclang16_build_passed": true,
+    "strict_gcc15_build_and_joker_tests_passed": true,
+    "learning_boundary": "Only zero-iteration joker checkpoint save/load and read-only response tests; no joker training run.",
+    "additional_joker_cli_suite_passed": true
+  }
+}

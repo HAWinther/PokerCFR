@@ -35,7 +35,8 @@ struct BaselineResult {
   std::array<double,ACTIONS> mean{},standard_error{}; // original input-card action order
 };
 template<class Policy> inline BaselineResult estimate_set_values(const Hand & hero,uint64_t samples,uint64_t seed,const Rules & rules,Policy opponent_policy){
-  if(samples<2)throw std::invalid_argument("Baseline needs at least two deals");rules.validate();
+  if(samples<2)throw std::invalid_argument("Baseline needs at least two deals");
+  rules.validate();
   const auto canonical=canonicalise(hero);const auto orbits=canonical.action_orbits();
   std::array<int,ACTIONS> sizes{};for(auto orbit:orbits)++sizes[orbit];
   std::array<double,ACTIONS> mean{},m2{};
@@ -61,8 +62,10 @@ inline BaselineResult uniform_set_baseline(const Hand & hero,uint64_t samples,ui
 }
 inline std::string set_text(const Hand & hand,int action){
   const auto & a=actions().at(size_t(action));std::string text=hand[a.top].get_card_string()+" /";
-  for(auto i:a.middle)text+=" "+hand[i].get_card_string();text+=" /";
-  for(auto i:a.bottom)text+=" "+hand[i].get_card_string();return text;
+  for(auto i:a.middle)text+=" "+hand[i].get_card_string();
+  text+=" /";
+  for(auto i:a.bottom)text+=" "+hand[i].get_card_string();
+  return text;
 }
 }
 #endif

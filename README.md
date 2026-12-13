@@ -41,13 +41,16 @@ Solving sixth and seventh street on the fly cuts the exploitability in sampled s
 
 ## Taiwanese poker (experimental)
 
-The [Taiwanese project](taiwanese/README.md) has a natural-card evaluator, all 105 set actions,
-a dense suit-canonical index, baseline/EV exports, bounded training/query experiments, and guarded
-seat-shared exact-hand tables with streaming checkpoints, using the existing
-MCCFR engine. An optional SQLite backend runs the full hand model with a bounded heap/cache instead
-of allocating the entire table in RAM. It includes independent reference tests and a benchmark CLI. Its restricted reference
-game is checked against an independent matrix LP. This is **not yet a standard-deck equilibrium or trainer**.
-The [plan](taiwanese/PLAN.md) records the indexing, validation and compute gates before a full solve.
+The [Taiwanese project](taiwanese/README.md) provides the natural-card 1/2/4 two-board
+solver and browser trainer, with all 105 arrangements, exact suit-canonical indexing,
+parallel resident CFR and native streaming checkpoints. The compressed strategy
+is approximate, not a certified equilibrium. Optional legacy SQLite support remains
+separate from the native resident tool.
+
+The [two-joker native variant](taiwanese/JOKERS.md) adds exact legal wildcard evaluation,
+private-only joker dealing, joker-aware indexing, and a separate native solver/evaluator
+CLI. Its evaluator is validated and benchmarked; joker training has not been started.
+The [plan](taiwanese/PLAN.md) records the validation and compute gates.
 
 ## Building
 

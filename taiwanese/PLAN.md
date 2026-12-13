@@ -96,11 +96,11 @@ For each canonical hand, integrate each set's EV against the **frozen final aver
 
 Canonicalise user hands, map actions back to original cards and display all sets with their point EV, EV loss and approximate mixes. Near-equal sets should be marked indistinguishable when uncertainty warrants. A memory-mapped lookup service is the initial hosting option; target under 100 ms including lookup/mapping. Browser-only shipping of the entire table is not assumed.
 
-## Joker variant (later)
+## Joker variant (native implementation; training not started)
 
-Two distinct jokers enter the 54-card private-card deck; boards draw only from remaining natural cards. Public source specifies independent best-card behaviour per row/board; the exact replacement legality (including duplicating a physical card outside the chosen five) is a recorded project assumption that must be verified before calling this variant faithful to a reference game.
+Rules confirmed by the user on 2026-12-13: two physical jokers enter the 54-card private-card deck; boards contain only remaining natural cards. Each joker optimizes independently within each chosen final five-card hand. Substitutions must produce five distinct natural cards and ordinary poker rankings; five of a kind is forbidden. Cards outside that final five, including omitted board cards, other rows, opponents and the other board, do not block substitutions.
 
-Specify whether a replacement may match a natural card present in the row/board but omitted from the chosen five. In every final five, the substituted cards must be distinct under the currently settled interpretation. Include two-joker, omitted-board-card, opponent-held-card and straight-flush cases in a brute-force oracle. Suit-canonical indexing must treat jokers consistently and avoid artificial joker-identity policies.
+The native implementation and evaluator benchmark are documented in [JOKERS.md](JOKERS.md). Exact completion tables replace repeated substitution searches in production; independent brute-force substitution remains the validation oracle. Joker-aware indexing identifies interchangeable jokers and projects their action symmetries. Natural and joker checkpoints have separate game identities. No joker training has been started. Trained compact export/browser integration remains a separate deployment gate.
 
 Do not reuse the old “14 × 47 extra evaluations” cost estimate: replacing a joker within an Omaha pair still requires choosing legal board triples, and the two-joker pair may require quadratic replacement searches. Benchmark independently before optimising shared tables. Validate natural-card equivalence first, then repeat training and export gates.
 

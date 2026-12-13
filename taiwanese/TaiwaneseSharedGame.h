@@ -58,7 +58,8 @@ template<class Solver> inline std::array<double,ACTIONS> frozen_policy(const Sha
   else solver.average_strategy(row,ACTIONS,average.data());
   average=canonical.project_suit_invariant(average);
   std::array<double,ACTIONS> physical{};
-  for(int a=0;a<ACTIONS;a++)physical[a]=average[canonical.canonical_action(a)];return physical;
+  for(int a=0;a<ACTIONS;a++)physical[a]=average[canonical.canonical_action(a)];
+  return physical;
 }
 }
 #endif
