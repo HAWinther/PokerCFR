@@ -124,8 +124,21 @@ Two-opponent practice uses one physical deck and the same two boards for everyon
 The hero score and EV are sums of the two pairwise scores, including each pair's
 scoop independently. Each opponent samples its arrangement using only its own
 seven cards and the loaded heads-up policy (or a random arrangement in demo mode).
-This is an experimental practice model, not a multiway equilibrium. Displayed
-strategy suggestions remain the heads-up strategy for the hero's hand.
+Under these rules, a symmetric heads-up equilibrium also supplies a multiplayer
+equilibrium in expected points: conditional on the hero's seven cards, every
+opponent-and-board marginal is the same as in heads-up play. Expected pairwise
+scores add, so against two opponents using the same policy every arrangement's
+expected score is twice its heads-up EV, and its best-response ranking is unchanged.
+Independence between opponents' hands is not required. Hidden card-removal
+correlations change joint outcomes and variance, not these marginal expectations.
+
+This reduction requires additive pairwise scoring (including each pair's scoop),
+private-hand-only decisions before any boards or other cards are exposed, and the
+same opponent policies. Global multiplayer bonuses or additional information
+would define a different game. The trained/compressed policy is approximate rather
+than a certified equilibrium; any unilateral deviation gain in total points can
+scale with the number of opponents. No separate multiway training is required for
+the unchanged rules. Strategy suggestions therefore apply with one or two opponents.
 
 Trained export directories and the installed `web/taiwanese-data/strategy.bin`
 and `manifest.json` are intentionally excluded from the source repository.
